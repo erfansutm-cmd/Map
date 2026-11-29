@@ -122,6 +122,22 @@ class TestCachingPerformance(unittest.TestCase):
         # Ensure clearHexSelection is only called when isNewCity is true
         self.assertIn("if (isNewCity) {\n    clearHexSelection();", js)
 
+    def test_selection_borders_on_top_pane(self):
+        """Verify multi-cell selection black borders are rendered on top pane (selectionBorderPane)."""
+        with open("app/static/js/app.js", "r", encoding="utf-8") as f:
+            js = f.read()
+        self.assertIn("selectionBorderPane", js)
+        self.assertIn("selectionSvgRenderer", js)
+        self.assertIn("selectionBorderLayerGroup", js)
+        self.assertIn("renderSelectionBorders", js)
+        self.assertIn("selected-hex-top-border", js)
+
+        with open("app/static/css/app.css", "r", encoding="utf-8") as f:
+            css = f.read()
+        self.assertIn(".selected-hex-top-border", css)
+        self.assertIn("stroke: #000000 !important;", css)
+        self.assertIn("drop-shadow", css)
+
 
 if __name__ == "__main__":
     unittest.main()

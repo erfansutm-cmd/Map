@@ -1563,6 +1563,16 @@ body.map-only-mode .btn-exit-map-only {
   color: #ef4444;
 }
 
+/* Crisp, bold black border for selected hexagons rendered in dedicated top pane */
+.selected-hex-top-border {
+  stroke: #000000 !important;
+  stroke-width: 3.5px !important;
+  stroke-opacity: 1 !important;
+  fill: none !important;
+  pointer-events: none !important;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
+}
+
 .shift-hint-badge {
   position: absolute;
   bottom: 20px;

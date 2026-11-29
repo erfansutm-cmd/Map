@@ -87,6 +87,8 @@ let map;
 let tileLayer;
 let hexLayerGroup;
 let labelLayerGroup;
+let selectionBorderLayerGroup;
+let selectionSvgRenderer;
 
 function createTileLayer(type) {
   const cfg = BASEMAP_PROVIDERS[type] || BASEMAP_PROVIDERS.osm;
@@ -146,6 +148,14 @@ function initMap() {
 
   hexLayerGroup = L.layerGroup().addTo(map);
   labelLayerGroup = L.layerGroup().addTo(map);
+
+  // Dedicated top pane for selected cell borders to ensure they are strictly on top of all hexagons
+  const selPane = map.createPane('selectionBorderPane');
+  selPane.style.zIndex = '620';
+  selPane.style.pointerEvents = 'none';
+
+  selectionSvgRenderer = L.svg({ pane: 'selectionBorderPane' }).addTo(map);
+  selectionBorderLayerGroup = L.layerGroup([], { pane: 'selectionBorderPane' }).addTo(map);
 
   map.on('zoomend', () => {
     if (state.autoRes && state.data) {
@@ -2357,6 +2367,7 @@ function renderMapHexagons() {
   } else if (state.singleSelectedHex && state.singleSelectedHex.polygon) {
     selectSingleHexagon(state.singleSelectedHex.h, state.singleSelectedHex.polygon);
   }
+  renderSelectionBorders();
   updateHexExportBadge();
   updateLegend();
 }
@@ -2533,6 +2544,39 @@ function toggleMultiSelectHex(h, polygon) {
   renderMergedSelection();
 }
 
+// Render crisp, bold black borders on top of all other hexagons in dedicated selectionBorderPane
+function renderSelectionBorders() {
+  if (!selectionBorderLayerGroup || !map) return;
+  selectionBorderLayerGroup.clearLayers();
+
+  if (!state.selectedHexes || state.selectedHexes.size === 0) return;
+
+  state.selectedHexes.forEach(item => {
+    const h = item.h;
+    if (!h || !h.ring || !Array.isArray(h.ring) || h.ring.length === 0) return;
+
+    if (item.polygon && item.polygon.options && item.polygon.options.opacity === 0) {
+      return;
+    }
+
+    const borderPoly = L.polygon(h.ring, {
+      pane: 'selectionBorderPane',
+      renderer: selectionSvgRenderer,
+      color: '#000000',
+      weight: 3.5,
+      opacity: 1,
+      fill: false,
+      fillOpacity: 0,
+      interactive: false,
+      lineCap: 'round',
+      lineJoin: 'round',
+      className: 'selected-hex-top-border',
+    });
+
+    selectionBorderLayerGroup.addLayer(borderPoly);
+  });
+}
+
 function renderMergedSelection() {
   const panel = document.getElementById('mergedSelectionPanel');
   const ctrlKml = document.getElementById('multiSelectControlsKml');
@@ -2541,6 +2585,7 @@ function renderMergedSelection() {
   if (state.selectedHexes.size === 0) {
     panel.classList.remove('active');
     if (ctrlKml) ctrlKml.style.display = 'none';
+    renderSelectionBorders();
     return;
   }
 
@@ -2637,6 +2682,7 @@ function renderMergedSelection() {
   updateBikerPeriodDisplay(inputStartDate ? inputStartDate.value : null, inputEndDate ? inputEndDate.value : null);
   updateHexExportBadge();
 
+  renderSelectionBorders();
   panel.classList.add('active');
 }
 
@@ -2656,6 +2702,7 @@ function clearHexSelection() {
     }
   });
   state.selectedHexes.clear();
+  renderSelectionBorders();
   document.getElementById('mergedSelectionPanel').classList.remove('active');
 
   const ctrlKml = document.getElementById('multiSelectControlsKml');
@@ -4280,6 +4327,7 @@ function filterHexagons() {
   });
 
   renderLabels();
+  renderSelectionBorders();
 }
 
 // Update Legend UI based on active color metric
