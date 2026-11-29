@@ -2293,9 +2293,9 @@ function renderMapHexagons() {
     const fillColor = getHexFillColor(h);
 
     const polygon = L.polygon(h.ring, {
-      stroke: !isSelected,
-      color: isSelected ? 'transparent' : '#ffffff',
-      weight: isVisible ? (isSelected ? 0 : 1.2) : 0,
+      stroke: true,
+      color: '#ffffff',
+      weight: isVisible ? 1.2 : 0,
       fillColor: fillColor,
       fillOpacity: isVisible ? state.opacity : 0,
       opacity: isVisible ? 1 : 0,
@@ -2309,27 +2309,21 @@ function renderMapHexagons() {
     });
 
     polygon.on('mouseover', () => {
-      const selected = state.selectedHexes.has(h.hex);
-      if (!selected) {
-        polygon.setStyle({
-          weight: 2.8,
-          color: '#0f172a'
-        });
-        polygon.bringToFront();
-      }
+      polygon.setStyle({
+        weight: 2.8,
+        color: '#0f172a'
+      });
+      polygon.bringToFront();
     });
 
     polygon.on('mouseout', () => {
-      const selected = state.selectedHexes.has(h.hex);
       const singleSel = state.singleSelectedHex && state.singleSelectedHex.hex === h.hex;
-      if (!selected) {
-        polygon.setStyle({
-          stroke: true,
-          weight: singleSel ? 3.0 : 1.2,
-          color: singleSel ? '#2563eb' : '#ffffff',
-          opacity: 1,
-        });
-      }
+      polygon.setStyle({
+        stroke: true,
+        weight: singleSel ? 3.0 : 1.2,
+        color: singleSel ? '#2563eb' : '#ffffff',
+        opacity: 1,
+      });
     });
 
     polygon.on('dblclick', (e) => {
@@ -2354,7 +2348,6 @@ function renderMapHexagons() {
 
     if (isSelected) {
       state.selectedHexes.set(h.hex, { h, polygon });
-      polygon.setStyle({ stroke: false, weight: 0, color: 'transparent' });
     }
 
     if (state.singleSelectedHex && state.singleSelectedHex.h && state.singleSelectedHex.h.hex === h.hex) {
@@ -2540,11 +2533,10 @@ function toggleMultiSelectHex(h, polygon) {
 
   if (state.selectedHexes.has(h.hex)) {
     state.selectedHexes.delete(h.hex);
-    polygon.setStyle({ stroke: true, weight: 1.2, color: '#ffffff', opacity: 1, fillOpacity: state.opacity });
   } else {
     state.selectedHexes.set(h.hex, { h, polygon });
-    polygon.setStyle({ stroke: false, weight: 0, color: 'transparent', opacity: 1, fillOpacity: state.opacity });
   }
+  polygon.setStyle({ stroke: true, weight: 1.2, color: '#ffffff', opacity: 1, fillOpacity: state.opacity });
 
   renderMergedSelection();
 }
@@ -4217,13 +4209,12 @@ function setColorMetric(metric) {
   if (btnFare) btnFare.classList.toggle('active', metric === 'fare');
 
   state.polygons.forEach(item => {
-    const isSelected = state.selectedHexes.has(item.h.hex);
     const color = getHexFillColor(item.h);
     item.polygon.setStyle({
       fillColor: color,
-      stroke: !isSelected,
-      weight: isSelected ? 0 : 1.2,
-      color: isSelected ? 'transparent' : '#ffffff'
+      stroke: true,
+      weight: 1.2,
+      color: '#ffffff'
     });
   });
 
@@ -4448,9 +4439,9 @@ function filterHexagons() {
       item.polygon.setStyle({
         fillOpacity: state.opacity,
         opacity: 1,
-        stroke: !isSelected,
-        weight: isSelected ? 0 : 1.2,
-        color: isSelected ? 'transparent' : '#ffffff'
+        stroke: true,
+        weight: 1.2,
+        color: '#ffffff'
       });
       const el = item.polygon.getElement();
       if (el) el.style.pointerEvents = 'auto';
