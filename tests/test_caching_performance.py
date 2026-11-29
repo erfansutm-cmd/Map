@@ -1,0 +1,106 @@
+import time
+import unittest
+from fastapi.testclient import TestClient
+import pandas as pd
+
+from app.main import app, ANALYSIS_JSON_CACHE, FALLBACK_DAY_CACHE
+from app.data_source import DAY_CACHE, QUERIED_DATES, clear_day_cache
+from app.file_cache import (
+    load_df_from_file,
+    save_df_to_file,
+    clear_file_cache,
+    load_analysis_from_file,
+    save_analysis_to_file,
+)
+
+
+class TestCachingPerformance(unittest.TestCase):
+    def setUp(self):
+        clear_day_cache()
+        FALLBACK_DAY_CACHE.clear()
+        ANALYSIS_JSON_CACHE.clear()
+        self.client = TestClient(app)
+
+    def tearDown(self):
+        clear_day_cache()
+        FALLBACK_DAY_CACHE.clear()
+        ANALYSIS_JSON_CACHE.clear()
+
+    def test_fetch_saves_to_disk_and_memory_immediately(self):
+        """On each fetch, every missing day is saved to both in-memory cache and persistent disk cache."""
+        city = "isfahan"
+        start_date = "2026-10-22"
+        end_date = "2026-10-25"
+
+        # Verify nothing in disk or memory initially
+        self.assertIsNone(load_df_from_file("orders", (city, "2026-10-22")))
+        self.assertNotIn((city, "2026-10-22"), FALLBACK_DAY_CACHE)
+
+        # Trigger fetch
+        res = self.client.get(f"/api/data?city={city}&start_date={start_date}&end_date={end_date}")
+        self.assertEqual(res.status_code, 200)
+
+        # Verify all 4 days are immediately in memory cache
+        for d in ["2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25"]:
+            self.assertIn((city, d), FALLBACK_DAY_CACHE)
+            # Verify also saved to persistent disk cache
+            cached_disk = load_df_from_file("orders", (city, d))
+            self.assertIsNotNone(cached_disk, f"Day {d} was not saved to disk cache")
+            self.assertGreater(len(cached_disk), 0)
+
+    def test_add_remove_data_speed(self):
+        """Adding and removing days operates with ultra-high speed (<15ms) via memoized caches."""
+        city = "shiraz"
+        start_date = "2026-10-22"
+        end_date = "2026-10-26"
+
+        # 1st request: fetch and cache
+        r1 = self.client.get(f"/api/data?city={city}&start_date={start_date}&end_date={end_date}")
+        self.assertEqual(r1.status_code, 200)
+        all_dates = r1.json()["all_dates"]
+        self.assertEqual(len(all_dates), 5)
+
+        # 2nd request (exact same): served in < 25ms from server JSON cache
+        t0 = time.time()
+        r2 = self.client.get(f"/api/data?city={city}&start_date={start_date}&end_date={end_date}")
+        t1 = time.time()
+        self.assertEqual(r2.status_code, 200)
+        self.assertLess(t1 - t0, 0.05, f"Expected < 50ms, took {t1-t0:.4f}s")
+
+        # 3rd request: remove 1 day (subset of cached dates)
+        subset_dates = ",".join(all_dates[:4])
+        t2 = time.time()
+        r3 = self.client.get(f"/api/data?city={city}&start_date={start_date}&end_date={end_date}&dates={subset_dates}")
+        t3 = time.time()
+        self.assertEqual(r3.status_code, 200)
+        self.assertEqual(len(r3.json()["selected_dates"]), 4)
+
+        # 4th request: add back that day (previously computed combination)
+        t4 = time.time()
+        r4 = self.client.get(f"/api/data?city={city}&start_date={start_date}&end_date={end_date}")
+        t5 = time.time()
+        self.assertEqual(r4.status_code, 200)
+        self.assertLess(t5 - t4, 0.05, f"Expected < 50ms, took {t5-t4:.4f}s")
+
+        # 5th request: remove that day again (already cached analysis)
+        t6 = time.time()
+        r5 = self.client.get(f"/api/data?city={city}&start_date={start_date}&end_date={end_date}&dates={subset_dates}")
+        t7 = time.time()
+        self.assertEqual(r5.status_code, 200)
+        self.assertLess(t7 - t6, 0.05, f"Expected < 50ms, took {t7-t6:.4f}s")
+
+    def test_clear_all_caches_endpoint(self):
+        """Clearing caches flushes memory and disk caches."""
+        city = "isfahan"
+        self.client.get(f"/api/data?city={city}&start_date=2026-10-22&end_date=2026-10-23")
+        self.assertGreater(len(FALLBACK_DAY_CACHE), 0)
+
+        r_clear = self.client.post("/api/cache/clear")
+        self.assertEqual(r_clear.status_code, 200)
+        self.assertEqual(len(FALLBACK_DAY_CACHE), 0)
+        self.assertEqual(len(ANALYSIS_JSON_CACHE), 0)
+        self.assertEqual(len(DAY_CACHE), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

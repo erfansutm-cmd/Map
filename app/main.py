@@ -3,6 +3,7 @@ FastAPI Server & REST API.
 Serves interactive dashboard, H3 hexagon analysis endpoints, and standalone exports.
 Supports single-execution query caching, day-level filtering, and API key tile configuration.
 """
+import json
 import math
 import os
 from typing import Optional, List, Dict, Any, Tuple
@@ -12,17 +13,31 @@ import pandas as pd
 from fastapi import FastAPI, Request, Query, UploadFile, File, HTTPException
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
+from collections import OrderedDict
 from fastapi.templating import Jinja2Templates
 
 from app.config import settings
 from app.cities import get_popular_cities, get_city_info
-from app.data_source import fetch_orders, parse_csv_orders, get_dates_between, compute_daily_breakdown
+from app.data_source import (
+    fetch_orders,
+    parse_csv_orders,
+    get_dates_between,
+    compute_daily_breakdown,
+    DAY_CACHE,
+    QUERIED_DATES,
+)
 from app.engine import analyze_city_orders
 from app.export_biker_csv import generate_biker_rides_csv, compute_biker_boundary_rides
 from app.export_hexagons import generate_hexagons_csv, generate_hexagons_txt, resolve_hexagons_by_resolution
 from app.export_html import build_standalone_html
 from app.export_kml import build_kml_boundaries, build_kml_outer_boundary
-from app.file_cache import save_df_to_file, load_df_from_file, clear_file_cache
+from app.file_cache import (
+    save_df_to_file,
+    load_df_from_file,
+    clear_file_cache,
+    save_analysis_to_file,
+    load_analysis_from_file,
+)
 
 app = FastAPI(
     title="Fleet HexMap Analytics",
@@ -46,6 +61,11 @@ templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 
 # Per-day fallback in-memory partition cache: (city_key, date_str) -> pd.DataFrame
 FALLBACK_DAY_CACHE: Dict[Tuple[str, str], pd.DataFrame] = {}
+
+# Server-side LRU cache for multi-resolution H3 analysis responses (JSON strings)
+# Key: (city_key, status, customer_id, threshold, min_orders, res_min, res_max, dates_tuple)
+ANALYSIS_JSON_CACHE: OrderedDict = OrderedDict()
+MAX_ANALYSIS_CACHE_SIZE = 128
 
 
 def generate_fallback_orders(
@@ -71,16 +91,26 @@ def generate_fallback_orders(
     if force_refresh:
         for d in all_dates:
             FALLBACK_DAY_CACHE.pop((city_key, d), None)
+            DAY_CACHE.pop((city_key, "DELIVERED", 2, d), None)
+            QUERIED_DATES.discard((city_key, "DELIVERED", 2, d))
     else:
         for d in all_dates:
             key = (city_key, d)
             if key in FALLBACK_DAY_CACHE and ("vendor_id" not in FALLBACK_DAY_CACHE[key].columns or "biker_id" not in FALLBACK_DAY_CACHE[key].columns or "created_at" not in FALLBACK_DAY_CACHE[key].columns or "final_biker_fare" not in FALLBACK_DAY_CACHE[key].columns):
                 FALLBACK_DAY_CACHE.pop(key, None)
             if key not in FALLBACK_DAY_CACHE:
+                # Check if already present in DAY_CACHE
+                alt_k = (city_key, "DELIVERED", 2, d)
+                if alt_k in DAY_CACHE and len(DAY_CACHE[alt_k]) > 0:
+                    FALLBACK_DAY_CACHE[key] = DAY_CACHE[alt_k]
+                    continue
+
                 cached_file_df = load_df_from_file("fallback", key)
                 if cached_file_df is not None:
                     if "vendor_id" in cached_file_df.columns and "biker_id" in cached_file_df.columns and "created_at" in cached_file_df.columns and "final_biker_fare" in cached_file_df.columns:
                         FALLBACK_DAY_CACHE[key] = cached_file_df
+                        DAY_CACHE[(city_key, "DELIVERED", 2, d)] = cached_file_df
+                        QUERIED_DATES.add((city_key, "DELIVERED", 2, d))
                     else:
                         try:
                             from app.file_cache import _cache_filename, CACHE_DIR
@@ -146,7 +176,10 @@ def generate_fallback_orders(
                 "incentive": incentives,
             })
             FALLBACK_DAY_CACHE[(city_key, d_str)] = day_df
+            DAY_CACHE[(city_key, "DELIVERED", 2, d_str)] = day_df
+            QUERIED_DATES.add((city_key, "DELIVERED", 2, d_str))
             save_df_to_file("fallback", (city_key, d_str), day_df)
+            save_df_to_file("orders", (city_key, "DELIVERED", 2, d_str), day_df)
 
     # Assemble all requested dates from cache
     dfs = [FALLBACK_DAY_CACHE[(city_key, d)] for d in all_dates if (city_key, d) in FALLBACK_DAY_CACHE]
@@ -220,9 +253,39 @@ def get_city_data(
         city_info = get_city_info(city)
         city_key = city_info["key"]
         all_req_dates = get_dates_between(start_date, end_date)
+        active_dates_tuple = tuple(sorted(selected_dates if selected_dates is not None else all_req_dates))
+        analysis_cache_key = (
+            city_key,
+            status,
+            customer_id,
+            threshold,
+            min_orders,
+            res_min,
+            res_max,
+            active_dates_tuple,
+        )
 
-        # If data for all requested dates is already in fallback cache, serve in 0ms without waiting for ClickHouse timeout
-        cached_in_fallback = not force_refresh and all((city_key, d) in FALLBACK_DAY_CACHE for d in all_req_dates)
+        if not force_refresh:
+            if analysis_cache_key in ANALYSIS_JSON_CACHE:
+                cached_json = ANALYSIS_JSON_CACHE[analysis_cache_key]
+                ANALYSIS_JSON_CACHE.move_to_end(analysis_cache_key)
+                return Response(content=cached_json, media_type="application/json")
+
+            disk_analysis = load_analysis_from_file(analysis_cache_key)
+            if disk_analysis is not None:
+                json_str = json.dumps(disk_analysis)
+                ANALYSIS_JSON_CACHE[analysis_cache_key] = json_str
+                if len(ANALYSIS_JSON_CACHE) > MAX_ANALYSIS_CACHE_SIZE:
+                    ANALYSIS_JSON_CACHE.popitem(last=False)
+                return Response(content=json_str, media_type="application/json")
+
+        # If data for all requested dates is already in fallback or day cache, serve in 0ms without waiting for ClickHouse timeout
+        cached_in_fallback = not force_refresh and all(
+            (city_key, d) in FALLBACK_DAY_CACHE
+            or (city_key, status, customer_id, d) in DAY_CACHE
+            or load_df_from_file("fallback", (city_key, d)) is not None
+            for d in all_req_dates
+        )
 
         if cached_in_fallback:
             df, data_source, daily_breakdown, all_dates = generate_fallback_orders(
@@ -281,17 +344,25 @@ def get_city_data(
         analysis["map_api_key"] = settings.MAP_API_KEY
         analysis["tile_url"] = settings.TILE_URL.replace("{key}", settings.MAP_API_KEY)
 
-        return analysis
+        # Pre-serialize to fast JSON string and save to memory and disk cache
+        json_str = json.dumps(analysis)
+        ANALYSIS_JSON_CACHE[analysis_cache_key] = json_str
+        if len(ANALYSIS_JSON_CACHE) > MAX_ANALYSIS_CACHE_SIZE:
+            ANALYSIS_JSON_CACHE.popitem(last=False)
+        save_analysis_to_file(analysis_cache_key, analysis)
+
+        return Response(content=json_str, media_type="application/json")
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.api_route("/api/cache/clear", methods=["GET", "POST"])
 def clear_all_caches():
-    """Clear both ClickHouse query cache, fallback cache, and disk file cache."""
+    """Clear ClickHouse query cache, fallback cache, analysis cache, and disk file cache."""
     from app.data_source import clear_day_cache
     clear_day_cache()
     FALLBACK_DAY_CACHE.clear()
+    ANALYSIS_JSON_CACHE.clear()
     clear_file_cache()
     return {"status": "ok", "message": "All date caches cleared (memory & disk)"}
 

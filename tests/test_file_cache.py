@@ -43,6 +43,14 @@ class TestFileCache(unittest.TestCase):
         self.assertEqual(get_file_cache_stats()["files_count"], 0)
         self.assertIsNone(load_df_from_file("test", ("city", "2026-11-09")))
 
+    def test_save_and_load_analysis_cache(self):
+        from app.file_cache import save_analysis_to_file, load_analysis_from_file
+        data = {"kpis": {"total_orders": 120}, "daily_stats": [{"date": "2026-11-09", "orders": 120}]}
+        key = ("tehran", "DELIVERED", 2, 30, 5, 6, 10, ("2026-11-09",))
+        self.assertTrue(save_analysis_to_file(key, data))
+        loaded = load_analysis_from_file(key)
+        self.assertEqual(loaded, data)
+
 
 if __name__ == "__main__":
     unittest.main()

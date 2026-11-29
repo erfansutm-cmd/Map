@@ -5,6 +5,7 @@ to ensure 0ms cache hits across server restarts.
 """
 import os
 import hashlib
+import pickle
 from typing import Optional, Tuple, Dict, Any
 import pandas as pd
 
@@ -43,26 +44,83 @@ def save_df_to_file(namespace: str, key_tuple: Tuple, df: pd.DataFrame) -> bool:
         return False
 
 
+def _get_key_candidates(key_tuple: Tuple) -> list[Tuple]:
+    """Generate compatible key tuple variants (e.g. 2-tuple vs 4-tuple)."""
+    candidates = [key_tuple]
+    if len(key_tuple) == 2:
+        # (city, date) -> candidate (city, "DELIVERED", 2, date)
+        city, date = key_tuple
+        candidates.append((city, "DELIVERED", 2, date))
+        candidates.append((city, "ALL", 2, date))
+    elif len(key_tuple) == 4:
+        # (city, status, customer_id, date) -> candidate (city, date)
+        city, _, _, date = key_tuple
+        candidates.append((city, date))
+    return candidates
+
+
 def load_df_from_file(namespace: str, key_tuple: Tuple) -> Optional[pd.DataFrame]:
     """Load a DataFrame from disk cache if present and valid."""
+    candidate_namespaces = [namespace]
+    if namespace in ("clickhouse", "fallback", "orders"):
+        for ns in ("clickhouse", "fallback", "orders"):
+            if ns not in candidate_namespaces:
+                candidate_namespaces.append(ns)
+
+    key_candidates = _get_key_candidates(key_tuple) if namespace in ("clickhouse", "fallback", "orders") else [key_tuple]
+
+    for ns in candidate_namespaces:
+        for k_tup in key_candidates:
+            try:
+                filename = _cache_filename(ns, k_tup)
+                filepath = os.path.join(CACHE_DIR, filename)
+                if os.path.exists(filepath):
+                    df = pd.read_pickle(filepath)
+                    if namespace in ("clickhouse", "fallback", "orders") and df is not None and len(df) > 0:
+                        # Invalidate and remove any legacy cache file lacking vendor_id, biker_id, created_at, or final_biker_fare
+                        # but only if it's a real order dataframe (has order_id)
+                        req_cols = ("vendor_id", "biker_id", "created_at", "final_biker_fare")
+                        if any(c in df.columns for c in req_cols):
+                            if "vendor_id" not in df.columns or "biker_id" not in df.columns or "created_at" not in df.columns or "final_biker_fare" not in df.columns:
+                                try:
+                                    os.remove(filepath)
+                                except Exception:
+                                    pass
+                                continue
+                        if "customer_id" in df.columns:
+                            df = df[df["customer_id"].astype(str).str.strip() == "2"].copy()
+                    return df
+            except Exception:
+                continue
+    return None
+
+
+def save_analysis_to_file(key_tuple: Tuple, data: Dict[str, Any]) -> bool:
+    """Save full analyzed city orders dict to disk cache."""
+    if data is None:
+        return False
     try:
-        filename = _cache_filename(namespace, key_tuple)
+        ensure_cache_dir()
+        filename = _cache_filename("analysis", key_tuple)
+        filepath = os.path.join(CACHE_DIR, filename)
+        tmppath = f"{filepath}.tmp_{os.getpid()}"
+        with open(tmppath, "wb") as f:
+            pickle.dump(data, f, protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(tmppath, filepath)
+        return True
+    except Exception:
+        return False
+
+
+def load_analysis_from_file(key_tuple: Tuple) -> Optional[Dict[str, Any]]:
+    """Load full analyzed city orders dict from disk cache."""
+    try:
+        filename = _cache_filename("analysis", key_tuple)
         filepath = os.path.join(CACHE_DIR, filename)
         if os.path.exists(filepath):
-            df = pd.read_pickle(filepath)
-            # Invalidate and remove any legacy cache file lacking vendor_id, biker_id, created_at, or final_biker_fare
-            if namespace in ("clickhouse", "fallback") and df is not None and len(df) > 0:
-                if "vendor_id" not in df.columns or "biker_id" not in df.columns or "created_at" not in df.columns or "final_biker_fare" not in df.columns:
-                    try:
-                        os.remove(filepath)
-                    except Exception:
-                        pass
-                    return None
-                if "customer_id" not in df.columns:
-                    df["customer_id"] = 2
-                else:
-                    df = df[df["customer_id"].astype(str).str.strip() == "2"].copy()
-            return df
+            with open(filepath, "rb") as f:
+                data = pickle.load(f)
+            return data
     except Exception:
         pass
     return None

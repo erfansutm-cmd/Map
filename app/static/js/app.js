@@ -1640,10 +1640,79 @@ function applyNewDatePeriod(startDate, endDate) {
   loadCityData(state.city, false);
 }
 
-// Fetch city data from API with optional dates filter
-async function loadCityData(city, isNewCity = false, forceRefresh = false) {
-  showLoading(true, `Analyzing ${city.toUpperCase()} Fleet HA${state.threshold}% SLA...`);
+// Client-side fast memory cache for analyzed city data
+const clientDataCache = new Map();
+let currentFetchController = null;
+
+function buildClientCacheKey(city, threshold, minOrders, customerId, startDate, endDate, selectedDates) {
+  const datesPart = (selectedDates && selectedDates.length > 0) ? selectedDates.slice().sort().join(',') : 'ALL';
+  return `${city}_${threshold}_${minOrders}_${customerId}_${startDate}_${endDate}_${datesPart}`;
+}
+
+// Apply fetched or cached city data to state and UI
+function applyCityData(data, isNewCity = false) {
+  state.data = data;
+  state.allDates = data.all_dates || [];
+  state.selectedDates = data.selected_dates || data.all_dates || [];
+  state.dailyStats = data.daily_stats || [];
+
+  updateCalendarTriggerLabel();
+
+  const modalStart = document.getElementById('inputStartDate');
+  const modalEnd = document.getElementById('inputEndDate');
+  if (modalStart) modalStart.value = state.startDate;
+  if (modalEnd) modalEnd.value = state.endDate;
+
+  clearHexSelection();
+  updateKpis(data.kpis, state.city, data.data_source);
+  updateCacheStatusUI(data);
+  renderDaysSelector(state.dailyStats, state.allDates, state.selectedDates);
+  renderMapHexagons();
+  resizeFilterSliders();
+  renderBottlenecks(data.bottlenecks);
+
+  if (isNewCity) {
+    centerAndZoomMap(false);
+  }
+
+  updateLegend();
+  updateResolutionUI();
+}
+
+// Fetch city data from API with client-side & server-side caching
+async function loadCityData(city, isNewCity = false, forceRefresh = false, isSilent = false) {
   state.city = city;
+
+  if (forceRefresh) {
+    clientDataCache.clear();
+  }
+
+  const cacheKey = buildClientCacheKey(
+    city,
+    state.threshold,
+    state.minOrders,
+    state.customerId,
+    state.startDate,
+    state.endDate,
+    state.selectedDates
+  );
+
+  // Instant response if already cached in client memory
+  if (!forceRefresh && clientDataCache.has(cacheKey)) {
+    const cachedData = clientDataCache.get(cacheKey);
+    applyCityData(cachedData, isNewCity);
+    return;
+  }
+
+  // Cancel any prior in-flight fetch to avoid stale out-of-order responses
+  if (currentFetchController) {
+    currentFetchController.abort();
+  }
+  currentFetchController = new AbortController();
+
+  if (!isSilent) {
+    showLoading(true, `Analyzing ${city.toUpperCase()} Fleet HA${state.threshold}% SLA...`);
+  }
 
   try {
     const params = new URLSearchParams({
@@ -1663,42 +1732,30 @@ async function loadCityData(city, isNewCity = false, forceRefresh = false) {
       params.append('dates', state.selectedDates.join(','));
     }
 
-    const res = await fetch(`/api/data?${params.toString()}`);
+    const res = await fetch(`/api/data?${params.toString()}`, {
+      signal: currentFetchController.signal,
+    });
     if (!res.ok) {
       throw new Error(`Server returned ${res.status}`);
     }
     const data = await res.json();
-    state.data = data;
-    state.allDates = data.all_dates || [];
-    state.selectedDates = data.selected_dates || data.all_dates || [];
-    state.dailyStats = data.daily_stats || [];
 
-    updateCalendarTriggerLabel();
-
-    const modalStart = document.getElementById('inputStartDate');
-    const modalEnd = document.getElementById('inputEndDate');
-    if (modalStart) modalStart.value = state.startDate;
-    if (modalEnd) modalEnd.value = state.endDate;
-
-    clearHexSelection();
-    updateKpis(data.kpis, city, data.data_source);
-    updateCacheStatusUI(data);
-    renderDaysSelector(state.dailyStats, state.allDates, state.selectedDates);
-    renderMapHexagons();
-    resizeFilterSliders();
-    renderBottlenecks(data.bottlenecks);
-
-    if (isNewCity) {
-      centerAndZoomMap(false);
+    // Cache in client memory (keep up to 60 recent combinations)
+    clientDataCache.set(cacheKey, data);
+    if (clientDataCache.size > 60) {
+      const oldestKey = clientDataCache.keys().next().value;
+      clientDataCache.delete(oldestKey);
     }
 
-    updateLegend();
-    updateResolutionUI();
+    applyCityData(data, isNewCity);
   } catch (err) {
+    if (err.name === 'AbortError') return;
     console.error('Error loading city data:', err);
     alert(`Could not load data for "${city}": ${err.message}`);
   } finally {
-    showLoading(false);
+    if (!isSilent) {
+      showLoading(false);
+    }
   }
 }
 
@@ -1959,6 +2016,19 @@ function updateKpis(kpis, city, dataSource) {
   }
 }
 
+// Synchronize .active CSS class on all day pills in DOM without destroying container HTML
+function syncDayPillsActiveClasses() {
+  const container = document.getElementById('daysPillsContainer');
+  if (!container) return;
+  const selectedSet = new Set(state.selectedDates || state.allDates);
+  container.querySelectorAll('.day-pill').forEach(pill => {
+    const d = pill.dataset.date;
+    pill.classList.toggle('active', selectedSet.has(d));
+  });
+}
+
+let dayToggleTimer = null;
+
 // Render Interactive Day Selector Strip with 1-float precision HA30 for each date
 function renderDaysSelector(dailyStats, allDates, selectedDates) {
   const container = document.getElementById('daysPillsContainer');
@@ -1970,6 +2040,24 @@ function renderDaysSelector(dailyStats, allDates, selectedDates) {
   }
 
   const selectedSet = new Set(selectedDates);
+
+  // Fast-path: if pills for identical dates already exist in DOM, just update active states in 0.05ms!
+  const existingPills = container.querySelectorAll('.day-pill');
+  if (existingPills.length === dailyStats.length) {
+    let same = true;
+    for (let i = 0; i < existingPills.length; i++) {
+      if (existingPills[i].dataset.date !== dailyStats[i].date) {
+        same = false;
+        break;
+      }
+    }
+    if (same) {
+      existingPills.forEach(pill => {
+        pill.classList.toggle('active', selectedSet.has(pill.dataset.date));
+      });
+      return;
+    }
+  }
 
   container.innerHTML = dailyStats.map(d => {
     const isSelected = selectedSet.has(d.date);
@@ -2001,7 +2089,7 @@ function renderDaysSelector(dailyStats, allDates, selectedDates) {
 }
 
 function toggleDaySelection(dateStr) {
-  const set = new Set(state.selectedDates);
+  const set = new Set(state.selectedDates || state.allDates);
   if (set.has(dateStr)) {
     if (set.size <= 1) {
       alert("At least one day must remain selected.");
@@ -2012,12 +2100,36 @@ function toggleDaySelection(dateStr) {
     set.add(dateStr);
   }
   state.selectedDates = Array.from(set).sort();
-  loadCityData(state.city, false);
+
+  // Instantly reflect active state on DOM pill for zero-latency user feedback
+  syncDayPillsActiveClasses();
+
+  // If already in client-side memory cache, apply immediately in 0ms!
+  const cacheKey = buildClientCacheKey(
+    state.city,
+    state.threshold,
+    state.minOrders,
+    state.customerId,
+    state.startDate,
+    state.endDate,
+    state.selectedDates
+  );
+  if (clientDataCache.has(cacheKey)) {
+    applyCityData(clientDataCache.get(cacheKey), false);
+    return;
+  }
+
+  // Otherwise, debounce quick clicks by 50ms and fetch silently without blocking screen
+  clearTimeout(dayToggleTimer);
+  dayToggleTimer = setTimeout(() => {
+    loadCityData(state.city, false, false, true);
+  }, 50);
 }
 
 function selectAllDays() {
   state.selectedDates = [...state.allDates];
-  loadCityData(state.city, false);
+  syncDayPillsActiveClasses();
+  loadCityData(state.city, false, false, true);
 }
 
 function selectWeekdays() {
@@ -2026,7 +2138,8 @@ function selectWeekdays() {
     .map(d => d.date);
   if (weekdays.length > 0) {
     state.selectedDates = weekdays;
-    loadCityData(state.city, false);
+    syncDayPillsActiveClasses();
+    loadCityData(state.city, false, false, true);
   }
 }
 
@@ -2036,7 +2149,8 @@ function selectWeekends() {
     .map(d => d.date);
   if (weekends.length > 0) {
     state.selectedDates = weekends;
-    loadCityData(state.city, false);
+    syncDayPillsActiveClasses();
+    loadCityData(state.city, false, false, true);
   }
 }
 

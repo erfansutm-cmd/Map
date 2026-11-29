@@ -8,6 +8,7 @@ import io
 import math
 import os
 import sys
+import time
 from datetime import datetime, timedelta
 from typing import Optional, Tuple, Dict, Any, List, Set
 import pandas as pd
@@ -23,16 +24,34 @@ DAY_CACHE: Dict[Tuple[str, str, int, str], pd.DataFrame] = {}
 # Set of dates that have been queried against ClickHouse: (clean_city, status, customer_id, date_str)
 QUERIED_DATES: Set[Tuple[str, str, int, str]] = set()
 
+# Daily stats memoization cache: (date_str, threshold, row_count) -> info_dict
+DAILY_BREAKDOWN_CACHE: Dict[Tuple[str, int, int], Dict[str, Any]] = {}
+
+# Circuit breaker for ClickHouse connection attempts
+_LAST_CLICKHOUSE_FAILURE: float = 0.0
+CLICKHOUSE_COOLDOWN_SEC: float = 60.0
+
+
+def reset_clickhouse_cooldown():
+    """Reset the ClickHouse connection circuit breaker."""
+    global _LAST_CLICKHOUSE_FAILURE
+    _LAST_CLICKHOUSE_FAILURE = 0.0
+
 
 def clear_day_cache():
     """Clear both in-memory cache and disk file cache."""
+    global _LAST_CLICKHOUSE_FAILURE
+    _LAST_CLICKHOUSE_FAILURE = 0.0
     DAY_CACHE.clear()
     QUERIED_DATES.clear()
+    DAILY_BREAKDOWN_CACHE.clear()
     clear_file_cache()
 
 
-def try_get_clickhouse_client():
-    """Try to obtain a ClickHouse client from connect.py or settings."""
+def try_get_clickhouse_client(force_refresh: bool = False):
+    """Try to obtain a ClickHouse client from connect.py or settings with circuit-breaker protection."""
+    global _LAST_CLICKHOUSE_FAILURE
+
     for path in [os.getcwd(), os.path.dirname(__file__), "/home/user/Map", "/home/user"]:
         if os.path.exists(os.path.join(path, "connect.py")):
             if path not in sys.path:
@@ -41,9 +60,15 @@ def try_get_clickhouse_client():
                 import connect  # type: ignore
                 client = connect.get_client() if hasattr(connect, "get_client") else getattr(connect, "client", None)
                 if client is not None:
+                    _LAST_CLICKHOUSE_FAILURE = 0.0
                     return client, "connect.py"
             except Exception as e:
                 print(f"Failed to load connect.py from {path}: {e}")
+
+    # Circuit breaker: skip immediate retry if connection recently failed and not force-refreshing
+    now = time.time()
+    if not force_refresh and (now - _LAST_CLICKHOUSE_FAILURE < CLICKHOUSE_COOLDOWN_SEC):
+        return None, "ClickHouse connection in cooldown (temporarily unreachable)"
 
     if settings.CLICKHOUSE_HOST:
         try:
@@ -55,10 +80,12 @@ def try_get_clickhouse_client():
                 password=settings.CLICKHOUSE_PASSWORD,
                 database=settings.CLICKHOUSE_DATABASE,
                 secure=settings.CLICKHOUSE_SECURE,
-                connect_timeout=4,
+                connect_timeout=2,
             )
+            _LAST_CLICKHOUSE_FAILURE = 0.0
             return client, "clickhouse_connect"
         except Exception as e:
+            _LAST_CLICKHOUSE_FAILURE = time.time()
             print(f"ClickHouse connection failed ({settings.CLICKHOUSE_HOST}:{settings.CLICKHOUSE_PORT}): {e}")
             return None, str(e)
 
@@ -93,6 +120,11 @@ def compute_daily_breakdown(df: pd.DataFrame, all_dates: List[str], threshold: i
     agg_dict = {}
     for d_str, g in grouped:
         d_key = str(d_str).split(" ")[0].strip()
+        cache_k = (d_key, threshold, len(g))
+        if cache_k in DAILY_BREAKDOWN_CACHE:
+            agg_dict[d_key] = DAILY_BREAKDOWN_CACHE[cache_k]
+            continue
+
         total = int(g["order_id"].nunique())
         v = g["create_to_accept_contractual"].dropna()
         with_val = int(len(v))
@@ -127,7 +159,7 @@ def compute_daily_breakdown(df: pd.DataFrame, all_dates: List[str], threshold: i
         else:
             avg_inc = 0.0
 
-        agg_dict[d_key] = {
+        info_res = {
             "orders": total,
             "ha30_count": ha30_count,
             "with_value": with_val,
@@ -137,6 +169,8 @@ def compute_daily_breakdown(df: pd.DataFrame, all_dates: List[str], threshold: i
             "avg_fare": avg_fare,
             "avg_incentive": avg_inc,
         }
+        DAILY_BREAKDOWN_CACHE[cache_k] = info_res
+        agg_dict[d_key] = info_res
 
     for d_str in all_dates:
         try:
@@ -228,7 +262,7 @@ def fetch_orders(
     data_source_label = ""
 
     if missing_dates:
-        client, client_desc = try_get_clickhouse_client()
+        client, client_desc = try_get_clickhouse_client(force_refresh=force_refresh)
         if client is None:
             err_msg = (
                 f"ClickHouse connection error ({client_desc}). "
@@ -338,6 +372,7 @@ LIMIT 1 BY order_id
                 day_copy = grp.copy()
                 DAY_CACHE[(clean_city, status, customer_id, d_key)] = day_copy
                 QUERIED_DATES.add((clean_city, status, customer_id, d_key))
+                save_df_to_file("orders", (clean_city, status, customer_id, d_key), day_copy)
                 save_df_to_file("clickhouse", (clean_city, status, customer_id, d_key), day_copy)
 
         # Mark missing dates with no orders as queried with empty DataFrame
@@ -350,6 +385,7 @@ LIMIT 1 BY order_id
                     "final_biker_fare", "incentive"
                 ])
                 DAY_CACHE[(clean_city, status, customer_id, d)] = empty_df
+                save_df_to_file("orders", (clean_city, status, customer_id, d), empty_df)
                 save_df_to_file("clickhouse", (clean_city, status, customer_id, d), empty_df)
             QUERIED_DATES.add((clean_city, status, customer_id, d))
 
