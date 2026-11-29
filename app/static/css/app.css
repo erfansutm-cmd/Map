@@ -646,6 +646,47 @@ html, body {
   flex-shrink: 0;
 }
 
+/* Live updating circle spinner in days bar */
+.days-updating-spinner {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(37, 99, 235, 0.28);
+  border: 1px solid rgba(59, 130, 246, 0.55);
+  color: #bfdbfe;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  animation: fadeIn 0.15s ease;
+}
+
+.days-circle-spin {
+  width: 13px;
+  height: 13px;
+  border: 2px solid rgba(191, 219, 254, 0.35);
+  border-top-color: #60a5fa;
+  border-radius: 50%;
+  animation: spin 0.75s linear infinite;
+  flex-shrink: 0;
+}
+
+.days-bar.is-updating .day-pill,
+.days-bar.is-updating .btn-day-preset,
+.days-pills-container.is-updating,
+.days-quick-actions.is-updating {
+  pointer-events: none !important;
+  cursor: wait !important;
+}
+
+.days-pills-container.is-updating {
+  opacity: 0.6;
+  filter: grayscale(0.2);
+  transition: opacity 0.15s ease;
+}
+
 .days-pills-container {
   display: flex;
   align-items: center;

@@ -35,6 +35,7 @@ const state = {
   polygons: [],
   selectedHexes: new Map(),   // Multi-selected cells: hexId -> { h, polygon }
   singleSelectedHex: null,    // Single selected cell
+  isUpdatingDays: false,      // Guard flag while days update is in progress
   bikerExportToggle: 'less',  // 'less' or 'more' (default on less)
   bikerPreviewRecords: [],    // Live cached records for biker preview table
   bikerSortCol: 'percentage_of_rides_in_boundary',
@@ -1627,7 +1628,33 @@ function updateCacheStatusUI(data) {
   updateCalendarCacheStats();
 }
 
-function applyNewDatePeriod(startDate, endDate) {
+// Circle spinner & locking state management when adding or removing days
+function setDaysUpdating(isUpdating, message = 'Updating selected days...') {
+  state.isUpdatingDays = isUpdating;
+
+  const spinnerEl = document.getElementById('daysUpdatingSpinner');
+  if (spinnerEl) {
+    spinnerEl.style.display = isUpdating ? 'inline-flex' : 'none';
+    if (isUpdating && message) {
+      const label = spinnerEl.querySelector('.days-updating-label');
+      if (label) label.textContent = message;
+    }
+  }
+
+  const daysBar = document.querySelector('.days-bar');
+  if (daysBar) daysBar.classList.toggle('is-updating', isUpdating);
+
+  const pillsContainer = document.getElementById('daysPillsContainer');
+  if (pillsContainer) pillsContainer.classList.toggle('is-updating', isUpdating);
+
+  const quickActions = document.querySelector('.days-quick-actions');
+  if (quickActions) quickActions.classList.toggle('is-updating', isUpdating);
+
+  showLoading(isUpdating, message);
+}
+
+async function applyNewDatePeriod(startDate, endDate) {
+  if (state.isUpdatingDays) return;
   state.startDate = startDate;
   state.endDate = endDate;
   state.selectedDates = null; // Reset to select all dates in new period
@@ -1637,7 +1664,16 @@ function applyNewDatePeriod(startDate, endDate) {
   if (cardStart) cardStart.value = startDate;
   if (cardEnd) cardEnd.value = endDate;
   updateBikerPeriodDisplay(startDate, endDate);
-  loadCityData(state.city, false);
+
+  setDaysUpdating(true, 'Applying date range...');
+  await new Promise(r => setTimeout(r, 80));
+  try {
+    await loadCityData(state.city, false);
+  } finally {
+    setTimeout(() => {
+      setDaysUpdating(false);
+    }, 120);
+  }
 }
 
 // Client-side fast memory cache for analyzed city data
@@ -1663,7 +1699,13 @@ function applyCityData(data, isNewCity = false) {
   if (modalStart) modalStart.value = state.startDate;
   if (modalEnd) modalEnd.value = state.endDate;
 
-  clearHexSelection();
+  // Clear selections only when switching to an entirely different city
+  // Adding or removing dates retains multi-selected cells!
+  if (isNewCity) {
+    clearHexSelection();
+    closeSingleInspector();
+  }
+
   updateKpis(data.kpis, state.city, data.data_source);
   updateCacheStatusUI(data);
   renderDaysSelector(state.dailyStats, state.allDates, state.selectedDates);
@@ -2088,7 +2130,9 @@ function renderDaysSelector(dailyStats, allDates, selectedDates) {
   });
 }
 
-function toggleDaySelection(dateStr) {
+async function toggleDaySelection(dateStr) {
+  if (state.isUpdatingDays) return;
+
   const set = new Set(state.selectedDates || state.allDates);
   if (set.has(dateStr)) {
     if (set.size <= 1) {
@@ -2104,53 +2148,73 @@ function toggleDaySelection(dateStr) {
   // Instantly reflect active state on DOM pill for zero-latency user feedback
   syncDayPillsActiveClasses();
 
-  // If already in client-side memory cache, apply immediately in 0ms!
-  const cacheKey = buildClientCacheKey(
-    state.city,
-    state.threshold,
-    state.minOrders,
-    state.customerId,
-    state.startDate,
-    state.endDate,
-    state.selectedDates
-  );
-  if (clientDataCache.has(cacheKey)) {
-    applyCityData(clientDataCache.get(cacheKey), false);
-    return;
-  }
+  // Show circle spinner & lock days bar so user cannot click another day while updating
+  setDaysUpdating(true, 'Updating selected days...');
 
-  // Otherwise, debounce quick clicks by 50ms and fetch silently without blocking screen
-  clearTimeout(dayToggleTimer);
-  dayToggleTimer = setTimeout(() => {
-    loadCityData(state.city, false, false, true);
-  }, 50);
+  // Yield to browser to guarantee rendering the circle spinner
+  await new Promise(r => setTimeout(r, 80));
+
+  try {
+    await loadCityData(state.city, false, false, false);
+  } finally {
+    setTimeout(() => {
+      setDaysUpdating(false);
+    }, 120);
+  }
 }
 
-function selectAllDays() {
+async function selectAllDays() {
+  if (state.isUpdatingDays) return;
   state.selectedDates = [...state.allDates];
   syncDayPillsActiveClasses();
-  loadCityData(state.city, false, false, true);
+  setDaysUpdating(true, 'Applying all days...');
+  await new Promise(r => setTimeout(r, 80));
+  try {
+    await loadCityData(state.city, false, false, false);
+  } finally {
+    setTimeout(() => {
+      setDaysUpdating(false);
+    }, 120);
+  }
 }
 
-function selectWeekdays() {
+async function selectWeekdays() {
+  if (state.isUpdatingDays) return;
   const weekdays = state.dailyStats
     .filter(d => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].includes(d.day_name))
     .map(d => d.date);
   if (weekdays.length > 0) {
     state.selectedDates = weekdays;
     syncDayPillsActiveClasses();
-    loadCityData(state.city, false, false, true);
+    setDaysUpdating(true, 'Applying weekdays...');
+    await new Promise(r => setTimeout(r, 80));
+    try {
+      await loadCityData(state.city, false, false, false);
+    } finally {
+      setTimeout(() => {
+        setDaysUpdating(false);
+      }, 120);
+    }
   }
 }
 
-function selectWeekends() {
+async function selectWeekends() {
+  if (state.isUpdatingDays) return;
   const weekends = state.dailyStats
     .filter(d => ['Sat', 'Sun'].includes(d.day_name))
     .map(d => d.date);
   if (weekends.length > 0) {
     state.selectedDates = weekends;
     syncDayPillsActiveClasses();
-    loadCityData(state.city, false, false, true);
+    setDaysUpdating(true, 'Applying weekends...');
+    await new Promise(r => setTimeout(r, 80));
+    try {
+      await loadCityData(state.city, false, false, false);
+    } finally {
+      setTimeout(() => {
+        setDaysUpdating(false);
+      }, 120);
+    }
   }
 }
 
@@ -2272,11 +2336,28 @@ function renderMapHexagons() {
       }
     });
 
+    if (isSelected) {
+      state.selectedHexes.set(h.hex, { h, polygon });
+      polygon.bringToFront();
+    }
+
+    if (state.singleSelectedHex && state.singleSelectedHex.h && state.singleSelectedHex.h.hex === h.hex) {
+      state.singleSelectedHex = { h, polygon };
+      polygon.setStyle({ weight: 3.0, color: '#2563eb' });
+      polygon.bringToFront();
+    }
+
     hexLayerGroup.addLayer(polygon);
     state.polygons.push({ h, polygon });
   });
 
   renderLabels();
+  if (state.selectedHexes.size > 0) {
+    renderMergedSelection();
+  } else if (state.singleSelectedHex && state.singleSelectedHex.polygon) {
+    selectSingleHexagon(state.singleSelectedHex.h, state.singleSelectedHex.polygon);
+  }
+  updateHexExportBadge();
   updateLegend();
 }
 

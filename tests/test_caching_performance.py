@@ -101,6 +101,27 @@ class TestCachingPerformance(unittest.TestCase):
         self.assertEqual(len(ANALYSIS_JSON_CACHE), 0)
         self.assertEqual(len(DAY_CACHE), 0)
 
+    def test_days_updating_spinner_and_locking_elements(self):
+        """Verify index.html and app.css have circle spinner and locking styles for day toggling."""
+        with open("app/templates/index.html", "r", encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn('id="daysUpdatingSpinner"', html)
+        self.assertIn('class="days-circle-spin"', html)
+        self.assertIn('class="days-updating-label"', html)
+
+        with open("app/static/css/app.css", "r", encoding="utf-8") as f:
+            css = f.read()
+        self.assertIn(".days-updating-spinner", css)
+        self.assertIn(".days-circle-spin", css)
+        self.assertIn(".days-bar.is-updating .day-pill", css)
+
+        with open("app/static/js/app.js", "r", encoding="utf-8") as f:
+            js = f.read()
+        self.assertIn("setDaysUpdating", js)
+        self.assertIn("state.isUpdatingDays", js)
+        # Ensure clearHexSelection is only called when isNewCity is true
+        self.assertIn("if (isNewCity) {\n    clearHexSelection();", js)
+
 
 if __name__ == "__main__":
     unittest.main()
