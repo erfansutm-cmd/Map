@@ -123,14 +123,17 @@ class TestCachingPerformance(unittest.TestCase):
         self.assertIn("if (isNewCity) {\n    clearHexSelection();", js)
 
     def test_selection_borders_on_top_pane(self):
-        """Verify multi-cell selection black borders are rendered on top pane (selectionBorderPane)."""
+        """Verify multi-cell selection renders dissolved outer boundary on top pane with inners removed."""
         with open("app/static/js/app.js", "r", encoding="utf-8") as f:
             js = f.read()
         self.assertIn("selectionBorderPane", js)
         self.assertIn("selectionSvgRenderer", js)
         self.assertIn("selectionBorderLayerGroup", js)
+        self.assertIn("computeOuterBoundaries", js)
         self.assertIn("renderSelectionBorders", js)
         self.assertIn("selected-hex-top-border", js)
+        # Verify selected cells have their internal strokes disabled so inner lines don't show
+        self.assertIn("stroke: !isSelected", js)
 
         with open("app/static/css/app.css", "r", encoding="utf-8") as f:
             css = f.read()

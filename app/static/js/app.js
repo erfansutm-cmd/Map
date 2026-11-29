@@ -2293,8 +2293,9 @@ function renderMapHexagons() {
     const fillColor = getHexFillColor(h);
 
     const polygon = L.polygon(h.ring, {
-      color: isSelected ? '#000000' : '#ffffff',
-      weight: isVisible ? (isSelected ? 2.5 : 1.2) : 0,
+      stroke: !isSelected,
+      color: isSelected ? 'transparent' : '#ffffff',
+      weight: isVisible ? (isSelected ? 0 : 1.2) : 0,
       fillColor: fillColor,
       fillOpacity: isVisible ? state.opacity : 0,
       opacity: isVisible ? 1 : 0,
@@ -2309,21 +2310,26 @@ function renderMapHexagons() {
 
     polygon.on('mouseover', () => {
       const selected = state.selectedHexes.has(h.hex);
-      polygon.setStyle({
-        weight: selected ? 3.5 : 2.8,
-        color: selected ? '#000000' : '#0f172a'
-      });
-      polygon.bringToFront();
+      if (!selected) {
+        polygon.setStyle({
+          weight: 2.8,
+          color: '#0f172a'
+        });
+        polygon.bringToFront();
+      }
     });
 
     polygon.on('mouseout', () => {
       const selected = state.selectedHexes.has(h.hex);
       const singleSel = state.singleSelectedHex && state.singleSelectedHex.hex === h.hex;
-      polygon.setStyle({
-        weight: selected ? 2.5 : (singleSel ? 3.0 : 1.2),
-        color: selected ? '#000000' : (singleSel ? '#2563eb' : '#ffffff'),
-        opacity: 1,
-      });
+      if (!selected) {
+        polygon.setStyle({
+          stroke: true,
+          weight: singleSel ? 3.0 : 1.2,
+          color: singleSel ? '#2563eb' : '#ffffff',
+          opacity: 1,
+        });
+      }
     });
 
     polygon.on('dblclick', (e) => {
@@ -2348,7 +2354,7 @@ function renderMapHexagons() {
 
     if (isSelected) {
       state.selectedHexes.set(h.hex, { h, polygon });
-      polygon.bringToFront();
+      polygon.setStyle({ stroke: false, weight: 0, color: 'transparent' });
     }
 
     if (state.singleSelectedHex && state.singleSelectedHex.h && state.singleSelectedHex.h.hex === h.hex) {
@@ -2534,32 +2540,131 @@ function toggleMultiSelectHex(h, polygon) {
 
   if (state.selectedHexes.has(h.hex)) {
     state.selectedHexes.delete(h.hex);
-    polygon.setStyle({ weight: 1.2, color: '#ffffff', opacity: 1, fillOpacity: state.opacity });
+    polygon.setStyle({ stroke: true, weight: 1.2, color: '#ffffff', opacity: 1, fillOpacity: state.opacity });
   } else {
     state.selectedHexes.set(h.hex, { h, polygon });
-    polygon.setStyle({ weight: 2.5, color: '#000000', opacity: 1, fillOpacity: state.opacity });
-    polygon.bringToFront();
+    polygon.setStyle({ stroke: false, weight: 0, color: 'transparent', opacity: 1, fillOpacity: state.opacity });
   }
 
   renderMergedSelection();
 }
 
-// Render crisp, bold black borders on top of all other hexagons in dedicated selectionBorderPane
+// Compute outer boundary rings for a collection of hexagons, dissolving/removing all inner edges
+function computeOuterBoundaries(hexItems) {
+  if (!hexItems || hexItems.length === 0) return [];
+  if (hexItems.length === 1) {
+    const h = hexItems[0].h || hexItems[0];
+    return (h && h.ring && h.ring.length >= 3) ? [h.ring] : [];
+  }
+
+  const ptKey = (p) => Number(p[0]).toFixed(5) + ',' + Number(p[1]).toFixed(5);
+
+  const directedEdges = [];
+  const edgeCounts = new Map();
+
+  hexItems.forEach(item => {
+    const h = item.h || item;
+    if (!h || !h.ring || h.ring.length < 3) return;
+    const ring = h.ring;
+    const n = ring.length;
+    for (let i = 0; i < n; i++) {
+      const p1 = ring[i];
+      const p2 = ring[(i + 1) % n];
+      const k1 = ptKey(p1);
+      const k2 = ptKey(p2);
+      if (k1 === k2) continue;
+
+      directedEdges.push({ p1, p2, k1, k2 });
+      const canon = (k1 < k2) ? (k1 + '_' + k2) : (k2 + '_' + k1);
+      edgeCounts.set(canon, (edgeCounts.get(canon) || 0) + 1);
+    }
+  });
+
+  // Outer edges appear only ONCE (inner edges between selected cells appear twice)
+  const outerDirected = directedEdges.filter(e => {
+    const canon = (e.k1 < e.k2) ? (e.k1 + '_' + e.k2) : (e.k2 + '_' + e.k1);
+    return edgeCounts.get(canon) === 1;
+  });
+
+  if (outerDirected.length === 0) return [];
+
+  const adj = new Map();
+  outerDirected.forEach(e => {
+    if (!adj.has(e.k1)) adj.set(e.k1, []);
+    adj.get(e.k1).push({ pt: e.p2, key: e.k2 });
+  });
+
+  const rings = [];
+  const visitedEdges = new Set();
+
+  for (const startKey of Array.from(adj.keys())) {
+    while (true) {
+      const nextList = adj.get(startKey);
+      if (!nextList || nextList.length === 0) break;
+
+      const firstEdge = nextList.shift();
+      const edgeId = startKey + '->' + firstEdge.key;
+      if (visitedEdges.has(edgeId)) continue;
+      visitedEdges.add(edgeId);
+
+      const ring = [];
+      const startPtStr = startKey.split(',');
+      ring.push([parseFloat(startPtStr[0]), parseFloat(startPtStr[1])]);
+      ring.push(firstEdge.pt);
+
+      let currKey = firstEdge.key;
+      let safetyCount = 0;
+      while (safetyCount < 10000) {
+        safetyCount++;
+        if (currKey === startKey) break;
+        const currNextList = adj.get(currKey);
+        if (!currNextList || currNextList.length === 0) break;
+
+        const nextEdge = currNextList.shift();
+        const nextEdgeId = currKey + '->' + nextEdge.key;
+        if (visitedEdges.has(nextEdgeId)) continue;
+        visitedEdges.add(nextEdgeId);
+
+        ring.push(nextEdge.pt);
+        currKey = nextEdge.key;
+      }
+
+      if (ring.length >= 3) {
+        rings.push(ring);
+      }
+    }
+  }
+
+  // Fallback: if loop reconstruction didn't yield rings, render individual outer line segments
+  if (rings.length === 0 && outerDirected.length > 0) {
+    return outerDirected.map(e => [e.p1, e.p2]);
+  }
+
+  return rings;
+}
+
+// Render crisp, bold black OUTER borders only (all inners removed) in dedicated selectionBorderPane
 function renderSelectionBorders() {
   if (!selectionBorderLayerGroup || !map) return;
   selectionBorderLayerGroup.clearLayers();
 
   if (!state.selectedHexes || state.selectedHexes.size === 0) return;
 
+  const hexItems = [];
   state.selectedHexes.forEach(item => {
     const h = item.h;
     if (!h || !h.ring || !Array.isArray(h.ring) || h.ring.length === 0) return;
+    if (item.polygon && item.polygon.options && item.polygon.options.opacity === 0) return;
+    hexItems.push(item);
+  });
 
-    if (item.polygon && item.polygon.options && item.polygon.options.opacity === 0) {
-      return;
-    }
+  if (hexItems.length === 0) return;
 
-    const borderPoly = L.polygon(h.ring, {
+  const outerRings = computeOuterBoundaries(hexItems);
+
+  outerRings.forEach(ring => {
+    if (!ring || ring.length < 2) return;
+    const borderPoly = (ring.length >= 3) ? L.polygon(ring, {
       pane: 'selectionBorderPane',
       renderer: selectionSvgRenderer,
       color: '#000000',
@@ -2567,6 +2672,16 @@ function renderSelectionBorders() {
       opacity: 1,
       fill: false,
       fillOpacity: 0,
+      interactive: false,
+      lineCap: 'round',
+      lineJoin: 'round',
+      className: 'selected-hex-top-border',
+    }) : L.polyline(ring, {
+      pane: 'selectionBorderPane',
+      renderer: selectionSvgRenderer,
+      color: '#000000',
+      weight: 3.5,
+      opacity: 1,
       interactive: false,
       lineCap: 'round',
       lineJoin: 'round',
@@ -2689,7 +2804,7 @@ function renderMergedSelection() {
 window.removeSingleSelectedHex = function(hexId) {
   const item = state.selectedHexes.get(hexId);
   if (item && item.polygon) {
-    item.polygon.setStyle({ weight: 1.2, color: '#ffffff', opacity: 1, fillOpacity: state.opacity });
+    item.polygon.setStyle({ stroke: true, weight: 1.2, color: '#ffffff', opacity: 1, fillOpacity: state.opacity });
   }
   state.selectedHexes.delete(hexId);
   renderMergedSelection();
@@ -2698,7 +2813,7 @@ window.removeSingleSelectedHex = function(hexId) {
 function clearHexSelection() {
   state.selectedHexes.forEach(item => {
     if (item.polygon) {
-      item.polygon.setStyle({ weight: 1.2, color: '#ffffff', opacity: 1, fillOpacity: state.opacity });
+      item.polygon.setStyle({ stroke: true, weight: 1.2, color: '#ffffff', opacity: 1, fillOpacity: state.opacity });
     }
   });
   state.selectedHexes.clear();
@@ -3906,6 +4021,31 @@ function generateKmlTwoLayers(hexItems, docTitle) {
 </div>
 ]]>`;
 
+  const outerRings = computeOuterBoundaries(hexItems);
+  const outerPlacemarksXml = outerRings.map((ring, idx) => {
+    const coordPairs = ring.map(pt => `${Number(pt[1]).toFixed(6)},${Number(pt[0]).toFixed(6)},0`);
+    const first = ring[0];
+    const last = ring[ring.length - 1];
+    if (Number(first[0]).toFixed(6) !== Number(last[0]).toFixed(6) ||
+        Number(first[1]).toFixed(6) !== Number(last[1]).toFixed(6)) {
+      coordPairs.push(`${Number(first[1]).toFixed(6)},${Number(first[0]).toFixed(6)},0`);
+    }
+    const coordsStr = coordPairs.join(' ');
+    const partSuffix = outerRings.length > 1 ? ` (Part ${idx + 1})` : '';
+    return `      <Placemark>
+        <name>${escapeXml(docTitle || 'Merged Region Outer Boundary')}${partSuffix}</name>
+        <description>${outerDesc}</description>
+        <styleUrl>#blackOuterBoundary</styleUrl>
+        <Polygon>
+          <outerBoundaryIs>
+            <LinearRing>
+              <coordinates>${coordsStr}</coordinates>
+            </LinearRing>
+          </outerBoundaryIs>
+        </Polygon>
+      </Placemark>`;
+  }).join('\n');
+
   return `<?xml version="1.0" encoding="UTF-8"?>
 <kml xmlns="http://www.opengis.net/kml/2.2">
   <Document>
@@ -3941,11 +4081,7 @@ ${placemarksXml}
       <name>Outer Boundary (Black)</name>
       <open>1</open>
       <description>Dissolved black outer perimeter</description>
-      <Placemark>
-        <name>${escapeXml(docTitle || 'Merged Region Outer Boundary')}</name>
-        <description>${outerDesc}</description>
-        <styleUrl>#blackOuterBoundary</styleUrl>
-      </Placemark>
+${outerPlacemarksXml}
     </Folder>
   </Document>
 </kml>`;
@@ -4085,7 +4221,9 @@ function setColorMetric(metric) {
     const color = getHexFillColor(item.h);
     item.polygon.setStyle({
       fillColor: color,
-      color: isSelected ? '#000000' : '#ffffff'
+      stroke: !isSelected,
+      weight: isSelected ? 0 : 1.2,
+      color: isSelected ? 'transparent' : '#ffffff'
     });
   });
 
@@ -4310,8 +4448,9 @@ function filterHexagons() {
       item.polygon.setStyle({
         fillOpacity: state.opacity,
         opacity: 1,
-        weight: isSelected ? 2.5 : 1.2,
-        color: isSelected ? '#000000' : '#ffffff'
+        stroke: !isSelected,
+        weight: isSelected ? 0 : 1.2,
+        color: isSelected ? 'transparent' : '#ffffff'
       });
       const el = item.polygon.getElement();
       if (el) el.style.pointerEvents = 'auto';
