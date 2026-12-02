@@ -760,6 +760,9 @@ function setupEventListeners() {
 
   // Setup redesigned Control Panel Tabs, Collapse & Presets
   setupControlPanelTabs();
+
+  // Setup Zone-Based Incentive Plan Results & Evaluation Tab
+  setupIncentivePlanTab();
 }
 
 // Redesigned Control Panel Tabs, Collapse & Filter Presets
@@ -4738,3 +4741,536 @@ function showLoading(show, message = 'Loading...') {
     el.classList.remove('show');
   }
 }
+
+// ==========================================================================
+// Zone-Based Incentive Plan Results & Evaluation Tab
+// ==========================================================================
+let currentIncentiveData = null;
+let currentHexFilter = 'all';
+
+function setupIncentivePlanTab() {
+  const tabBtnHexMap = document.getElementById('tabBtnHexMap');
+  const tabBtnIncentivePlan = document.getElementById('tabBtnIncentivePlan');
+  const hexmapView = document.getElementById('hexmapView');
+  const incentivePlanView = document.getElementById('incentivePlanView');
+
+  if (!tabBtnHexMap || !tabBtnIncentivePlan || !hexmapView || !incentivePlanView) return;
+
+  function switchMainTab(tabName) {
+    if (tabName === 'hexmap') {
+      tabBtnHexMap.classList.add('active');
+      tabBtnIncentivePlan.classList.remove('active');
+      hexmapView.style.display = 'block';
+      incentivePlanView.style.display = 'none';
+      setTimeout(() => {
+        if (map) map.invalidateSize();
+      }, 50);
+    } else {
+      tabBtnIncentivePlan.classList.add('active');
+      tabBtnHexMap.classList.remove('active');
+      hexmapView.style.display = 'none';
+      incentivePlanView.style.display = 'block';
+
+      // Sync city from state if available
+      const cityInput = document.getElementById('incPlanCity');
+      if (cityInput && state.city) {
+        cityInput.value = state.city;
+      }
+
+      // Update current map selected cells count
+      const mapSelCount = state.selectedHexes.size || (state.singleSelectedHex ? 1 : 0);
+      const countEl = document.getElementById('incMapSelectionCount');
+      if (countEl) countEl.textContent = mapSelCount;
+
+      // Default date to today if empty
+      const dateInput = document.getElementById('incPlanDate');
+      if (dateInput && !dateInput.value) {
+        const todayStr = new Date().toISOString().split('T')[0];
+        dateInput.value = todayStr;
+      }
+    }
+  }
+
+  tabBtnHexMap.addEventListener('click', () => switchMainTab('hexmap'));
+  tabBtnIncentivePlan.addEventListener('click', () => switchMainTab('incentivePlan'));
+
+  // Quick Date Chips
+  const btnToday = document.getElementById('btnIncDateToday');
+  const btnYesterday = document.getElementById('btnIncDateYesterday');
+  const btnNov05 = document.getElementById('btnIncDateNov05');
+  const dateInput = document.getElementById('incPlanDate');
+
+  if (btnToday && dateInput) {
+    btnToday.addEventListener('click', () => {
+      dateInput.value = new Date().toISOString().split('T')[0];
+    });
+  }
+  if (btnYesterday && dateInput) {
+    btnYesterday.addEventListener('click', () => {
+      const yest = new Date(Date.now() - 86400000);
+      dateInput.value = yest.toISOString().split('T')[0];
+    });
+  }
+  if (btnNov05 && dateInput) {
+    btnNov05.addEventListener('click', () => {
+      dateInput.value = '2026-11-05';
+    });
+  }
+
+  // CSV File Uploads
+  function wireCsvUpload(buttonId, fileInputId, textareaId, countBadgeId, type) {
+    const btn = document.getElementById(buttonId);
+    const fileInput = document.getElementById(fileInputId);
+    const textarea = document.getElementById(textareaId);
+    const badge = document.getElementById(countBadgeId);
+
+    if (!btn || !fileInput || !textarea) return;
+
+    btn.addEventListener('click', () => fileInput.click());
+
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        textarea.value = evt.target.result;
+        updateBadge();
+      };
+      reader.readAsText(file);
+    });
+
+    function updateBadge() {
+      if (!badge) return;
+      const val = textarea.value.trim();
+      if (!val) {
+        badge.textContent = type === 'hex' ? '0 cells' : '0 bikers';
+        return;
+      }
+      const lines = val.split('\n').filter(l => l.trim().length > 0);
+      const count = Math.max(0, lines[0].toLowerCase().includes('id') ? lines.length - 1 : lines.length);
+      badge.textContent = type === 'hex' ? `${count} cells` : `${count} bikers`;
+    }
+
+    textarea.addEventListener('input', updateBadge);
+  }
+
+  wireCsvUpload('btnUploadHexCsv', 'fileHexCsvInput', 'incHexagonsInput', 'incHexCountBadge', 'hex');
+  wireCsvUpload('btnUploadExpCsv', 'fileExpCsvInput', 'incExpBikersInput', 'incExpCountBadge', 'biker');
+  wireCsvUpload('btnUploadAllCsv', 'fileAllCsvInput', 'incAllBikersInput', 'incCtrlCountBadge', 'biker');
+
+  // "Use Current Map Selection" button
+  const btnImportMap = document.getElementById('btnImportMapHexagons');
+  if (btnImportMap) {
+    btnImportMap.addEventListener('click', () => {
+      let hexList = [];
+      if (state.selectedHexes && state.selectedHexes.size > 0) {
+        hexList = Array.from(state.selectedHexes.values()).map(it => it.h);
+      } else if (state.singleSelectedHex && state.singleSelectedHex.h) {
+        hexList = [state.singleSelectedHex.h];
+      }
+
+      if (hexList.length === 0) {
+        alert('No hexagons are currently selected on the map. Select cells on the HexMap Dashboard tab or paste/upload a hexagon CSV here.');
+        return;
+      }
+
+      const csvLines = ['hex_id,resolution,latitude,longitude,city'];
+      hexList.forEach(h => {
+        const r = (h.ring && h.ring[0]) ? h.ring[0] : [0, 0];
+        csvLines.push(`${h.hex},${state.currentRes || 8},${r[0]},${r[1]},${state.city || 'isfahan'}`);
+      });
+
+      const txt = document.getElementById('incHexagonsInput');
+      txt.value = csvLines.join('\n');
+      const badge = document.getElementById('incHexCountBadge');
+      if (badge) badge.textContent = `${hexList.length} cells`;
+    });
+  }
+
+  // Run Evaluation Button
+  const btnRun = document.getElementById('btnRunIncentiveEvaluation');
+  if (btnRun) {
+    btnRun.addEventListener('click', runIncentivePlanEvaluation);
+  }
+
+  // Hexagon filter chips
+  const hexFilterChips = document.querySelectorAll('.inc-filter-chip');
+  hexFilterChips.forEach(chip => {
+    chip.addEventListener('click', () => {
+      hexFilterChips.forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      currentHexFilter = chip.dataset.hexFilter || 'all';
+      renderIncentiveHexagonsTable(currentHexFilter);
+    });
+  });
+
+  // Biker search & filter controls
+  const bikerSearch = document.getElementById('incBikerSearchInput');
+  const bikerFilter = document.getElementById('incBikerGroupFilter');
+  if (bikerSearch) bikerSearch.addEventListener('input', () => renderIncentiveBikersTable());
+  if (bikerFilter) bikerFilter.addEventListener('change', () => renderIncentiveBikersTable());
+
+  // Export buttons
+  const btnExportAll = document.getElementById('btnExportIncentiveCsv');
+  const btnExportBikers = document.getElementById('btnExportBikersCsv');
+  if (btnExportAll) btnExportAll.addEventListener('click', exportIncentiveEvaluationCsv);
+  if (btnExportBikers) btnExportBikers.addEventListener('click', exportIncentiveBikersCsv);
+}
+
+async function runIncentivePlanEvaluation() {
+  const city = (document.getElementById('incPlanCity').value || state.city || 'isfahan').trim().toLowerCase();
+  const date = document.getElementById('incPlanDate').value;
+  const hexCsv = document.getElementById('incHexagonsInput').value.trim();
+  const expCsv = document.getElementById('incExpBikersInput').value.trim();
+  const allCsv = document.getElementById('incAllBikersInput').value.trim();
+  const spinner = document.getElementById('incEvalSpinner');
+  const btnRun = document.getElementById('btnRunIncentiveEvaluation');
+  const resultsArea = document.getElementById('incResultsArea');
+
+  if (!date) {
+    alert('Please select an evaluation date.');
+    return;
+  }
+  if (!hexCsv) {
+    alert('Please upload or paste the target incentive zone hexagons CSV (or click "Use Map Cells").');
+    return;
+  }
+  if (!expCsv) {
+    alert('Please upload or paste the Experiment Group bikers CSV.');
+    return;
+  }
+
+  if (spinner) spinner.style.display = 'inline-flex';
+  if (btnRun) btnRun.disabled = true;
+
+  try {
+    const res = await fetch('/api/incentive-plan/evaluate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        city: city,
+        date: date,
+        hexagons_csv: hexCsv,
+        experiment_bikers_csv: expCsv,
+        all_bikers_csv: allCsv || null,
+        layer: state.currentLayer || 'source',
+        customer_id: 2,
+        status: 'DELIVERED',
+      })
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `Server error ${res.status}`);
+    }
+
+    const data = await res.json();
+    currentIncentiveData = data;
+
+    renderIncentiveEvaluationResults(data);
+    if (resultsArea) {
+      resultsArea.style.display = 'block';
+      resultsArea.scrollIntoView({ behavior: 'smooth' });
+    }
+    const btnExp = document.getElementById('btnExportIncentiveCsv');
+    if (btnExp) btnExp.style.display = 'inline-flex';
+  } catch (e) {
+    alert('Failed to evaluate incentive plan: ' + e.message);
+  } finally {
+    if (spinner) spinner.style.display = 'none';
+    if (btnRun) btnRun.disabled = false;
+  }
+}
+
+function renderIncentiveEvaluationResults(data) {
+  if (!data || !data.summary) return;
+
+  const sum = data.summary;
+  const exp = sum.experiment || {};
+  const ctrl = sum.control || {};
+  const comp = sum.comparison || {};
+
+  // Card 1: Zone Rides
+  document.getElementById('incValZoneTotalRides').textContent = data.total_zone_orders.toLocaleString();
+  document.getElementById('incValExpZoneRides').textContent = exp.zone_rides.toLocaleString();
+  document.getElementById('incValCtrlZoneRides').textContent = ctrl.zone_rides.toLocaleString();
+  document.getElementById('incValExpDominanceBadge').textContent = `${comp.experiment_zone_dominance_pct}% share`;
+  const ctrlShare = data.total_zone_orders > 0 ? (ctrl.zone_rides / data.total_zone_orders * 100).toFixed(1) : 0;
+  document.getElementById('incValCtrlDominanceBadge').textContent = `${ctrlShare}% share`;
+
+  // Card 2: Citywide Rides
+  document.getElementById('incValCityTotalRides').textContent = data.total_city_orders.toLocaleString();
+  document.getElementById('incValZoneCityShare').textContent = `${data.zone_citywide_share_pct}%`;
+  document.getElementById('incValExpCityRides').textContent = exp.city_total_rides.toLocaleString();
+  document.getElementById('incValCtrlCityRides').textContent = ctrl.city_total_rides.toLocaleString();
+
+  // Card 3: Zone Rides Uplift
+  const zoneUplift = comp.zone_rides_uplift_pct || 0;
+  const upliftEl = document.getElementById('incValZoneUpliftPct');
+  upliftEl.textContent = `${zoneUplift >= 0 ? '+' : ''}${zoneUplift.toFixed(1)}%`;
+  upliftEl.style.color = zoneUplift >= 0 ? '#10b981' : '#ef4444';
+
+  const diffVal = comp.zone_rides_diff || 0;
+  document.getElementById('incValZoneRidesDiff').textContent = `${diffVal >= 0 ? '+' : ''}${diffVal.toLocaleString()}`;
+  document.getElementById('incValExpPenetration').textContent = `${exp.zone_penetration_pct}%`;
+  document.getElementById('incValCtrlPenetration').textContent = `${ctrl.zone_penetration_pct}%`;
+
+  // Card 4: Avg Rides / Active Biker
+  const perBikerUplift = comp.rides_per_biker_uplift_pct || 0;
+  const perBikerEl = document.getElementById('incValPerBikerUplift');
+  perBikerEl.textContent = `${perBikerUplift >= 0 ? '+' : ''}${perBikerUplift.toFixed(1)}%`;
+  perBikerEl.style.color = perBikerUplift >= 0 ? '#10b981' : '#ef4444';
+
+  document.getElementById('incValExpAvgZoneRides').textContent = exp.avg_zone_rides_per_active_biker.toFixed(2);
+  document.getElementById('incValCtrlAvgZoneRides').textContent = ctrl.avg_zone_rides_per_active_biker.toFixed(2);
+
+  // Render Side-by-Side Comparison Matrix Table
+  renderComparisonTable(exp, ctrl, comp);
+
+  // Render Hexagons Table
+  renderIncentiveHexagonsTable(currentHexFilter);
+
+  // Render Bikers Table
+  renderIncentiveBikersTable();
+}
+
+function renderComparisonTable(exp, ctrl, comp) {
+  const tbody = document.getElementById('incComparisonTableBody');
+  if (!tbody) return;
+
+  const rows = [
+    {
+      metric: 'Total Bikers in Target Pool',
+      exp: exp.total_pool_bikers.toLocaleString(),
+      ctrl: ctrl.total_pool_bikers.toLocaleString(),
+      delta: `${(exp.total_pool_bikers - ctrl.total_pool_bikers >= 0 ? '+' : '')}${(exp.total_pool_bikers - ctrl.total_pool_bikers).toLocaleString()}`,
+    },
+    {
+      metric: 'Active Bikers in Whole City',
+      exp: `${exp.active_bikers_count.toLocaleString()} (${exp.active_rate_pct}%)`,
+      ctrl: `${ctrl.active_bikers_count.toLocaleString()} (${ctrl.active_rate_pct}%)`,
+      delta: `${(exp.active_rate_pct - ctrl.active_rate_pct >= 0 ? '+' : '')}${(exp.active_rate_pct - ctrl.active_rate_pct).toFixed(1)}% rate`,
+    },
+    {
+      metric: '<b>Rides in Whole City</b>',
+      exp: `<b>${exp.city_total_rides.toLocaleString()}</b>`,
+      ctrl: `<b>${ctrl.city_total_rides.toLocaleString()}</b>`,
+      delta: `${(exp.city_total_rides - ctrl.city_total_rides >= 0 ? '+' : '')}${(exp.city_total_rides - ctrl.city_total_rides).toLocaleString()} rides`,
+    },
+    {
+      metric: '<b>Rides in Selected Zone (Target Hexagons)</b>',
+      exp: `<b style="color:#2563eb;font-size:13px">${exp.zone_rides.toLocaleString()}</b>`,
+      ctrl: `<b>${ctrl.zone_rides.toLocaleString()}</b>`,
+      delta: `<b style="color:${comp.zone_rides_uplift_pct >= 0 ? '#166534' : '#dc2626'}">${comp.zone_rides_diff >= 0 ? '+' : ''}${comp.zone_rides_diff.toLocaleString()} rides (${comp.zone_rides_uplift_pct >= 0 ? '+' : ''}${comp.zone_rides_uplift_pct}%)</b>`,
+    },
+    {
+      metric: 'Zone Rides Share of Total Rides %',
+      exp: `<b>${exp.zone_rides_share_pct}%</b>`,
+      ctrl: `<b>${ctrl.zone_rides_share_pct}%</b>`,
+      delta: `<b style="color:${comp.zone_share_delta_pct >= 0 ? '#166534' : '#dc2626'}">${comp.zone_share_delta_pct >= 0 ? '+' : ''}${comp.zone_share_delta_pct}% pts</b>`,
+    },
+    {
+      metric: 'Avg Zone Rides per Active Biker',
+      exp: `<b>${exp.avg_zone_rides_per_active_biker.toFixed(2)}</b>`,
+      ctrl: `<b>${ctrl.avg_zone_rides_per_active_biker.toFixed(2)}</b>`,
+      delta: `<b style="color:${comp.rides_per_biker_uplift_pct >= 0 ? '#166534' : '#dc2626'}">${comp.rides_per_biker_uplift_pct >= 0 ? '+' : ''}${comp.rides_per_biker_uplift_pct}% uplift</b>`,
+    },
+    {
+      metric: 'Avg City Rides per Active Biker',
+      exp: `${exp.avg_city_rides_per_active_biker.toFixed(2)}`,
+      ctrl: `${ctrl.avg_city_rides_per_active_biker.toFixed(2)}`,
+      delta: `${(exp.avg_city_rides_per_active_biker - ctrl.avg_city_rides_per_active_biker).toFixed(2)}`,
+    },
+    {
+      metric: 'Bikers Who Served Selected Zone',
+      exp: `${exp.zone_active_bikers_count.toLocaleString()} (${exp.zone_penetration_pct}%)`,
+      ctrl: `${ctrl.zone_active_bikers_count.toLocaleString()} (${ctrl.zone_penetration_pct}%)`,
+      delta: `${(exp.zone_penetration_pct - ctrl.zone_penetration_pct >= 0 ? '+' : '')}${(exp.zone_penetration_pct - ctrl.zone_penetration_pct).toFixed(1)}% penetration`,
+    },
+    {
+      metric: 'Mean Accept Duration in Zone',
+      exp: `${exp.mean_accept_duration} min`,
+      ctrl: `${ctrl.mean_accept_duration} min`,
+      delta: `${(exp.mean_accept_duration - ctrl.mean_accept_duration).toFixed(1)} min`,
+    },
+    {
+      metric: 'Avg Biker Fare in Zone',
+      exp: `${formatFareFull(exp.avg_fare)} Toman`,
+      ctrl: `${formatFareFull(ctrl.avg_fare)} Toman`,
+      delta: `${(exp.avg_fare - ctrl.avg_fare >= 0 ? '+' : '')}${formatFareFull(exp.avg_fare - ctrl.avg_fare)} Toman`,
+    },
+    {
+      metric: 'Avg Incentive in Zone',
+      exp: `<span style="color:#059669;font-weight:700">+${formatFareFull(exp.avg_incentive)} Toman</span>`,
+      ctrl: `<span style="color:#059669;font-weight:700">+${formatFareFull(ctrl.avg_incentive)} Toman</span>`,
+      delta: `${(exp.avg_incentive - ctrl.avg_incentive >= 0 ? '+' : '')}${formatFareFull(exp.avg_incentive - ctrl.avg_incentive)} Toman`,
+    },
+  ];
+
+  tbody.innerHTML = rows.map(r => `
+    <tr>
+      <td>${r.metric}</td>
+      <td style="background:#f8faff">${r.exp}</td>
+      <td style="background:#fafafa">${r.ctrl}</td>
+      <td style="background:#f9fefb">${r.delta}</td>
+    </tr>
+  `).join('');
+}
+
+function renderIncentiveHexagonsTable(tierFilter = 'all') {
+  if (!currentIncentiveData || !currentIncentiveData.hexagons) return;
+
+  const hexes = currentIncentiveData.hexagons;
+  const tbody = document.getElementById('incHexTableBody');
+  if (!tbody) return;
+
+  const allCount = hexes.length;
+  const highCount = hexes.filter(h => h.activity_tier === 'high').length;
+  const medCount = hexes.filter(h => h.activity_tier === 'medium').length;
+  const lowCount = hexes.filter(h => h.activity_tier === 'low').length;
+
+  const elAll = document.getElementById('incHexAllCount');
+  const elHigh = document.getElementById('incHexHighCount');
+  const elMed = document.getElementById('incHexMedCount');
+  const elLow = document.getElementById('incHexLowCount');
+
+  if (elAll) elAll.textContent = allCount;
+  if (elHigh) elHigh.textContent = highCount;
+  if (elMed) elMed.textContent = medCount;
+  if (elLow) elLow.textContent = lowCount;
+
+  const filtered = (tierFilter === 'all')
+    ? hexes
+    : hexes.filter(h => h.activity_tier === tierFilter);
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="11" style="text-align:center;padding:24px;color:#94a3b8">No hexagons match the selected filter.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map((h, i) => `
+    <tr>
+      <td style="color:#94a3b8;font-weight:600">${i + 1}</td>
+      <td style="font-family:monospace;font-weight:700;color:#0f172a">${h.hex_id}</td>
+      <td>Res ${h.resolution || '8'}</td>
+      <td style="font-weight:800;color:#0f172a">${h.total_rides.toLocaleString()}</td>
+      <td style="color:#2563eb;font-weight:700">${h.experiment_rides.toLocaleString()}</td>
+      <td style="color:#64748b;font-weight:600">${h.control_rides.toLocaleString()}</td>
+      <td><span class="inc-delta-pill blue">${h.experiment_share_pct}%</span></td>
+      <td><span class="tier-badge ${h.activity_tier}">${h.activity_label}</span></td>
+      <td>${h.mean_accept_duration} min</td>
+      <td>${formatFareFull(h.avg_fare)} Toman</td>
+      <td style="color:#059669;font-weight:700">+${formatFareFull(h.avg_incentive)} inc</td>
+    </tr>
+  `).join('');
+}
+
+function renderIncentiveBikersTable() {
+  if (!currentIncentiveData || !currentIncentiveData.bikers) return;
+
+  const bikers = currentIncentiveData.bikers;
+  const tbody = document.getElementById('incBikersTableBody');
+  const searchInput = document.getElementById('incBikerSearchInput');
+  const groupFilter = document.getElementById('incBikerGroupFilter');
+  if (!tbody) return;
+
+  const query = (searchInput ? searchInput.value.trim().toLowerCase() : '');
+  const grp = (groupFilter ? groupFilter.value : 'all');
+
+  const filtered = bikers.filter(b => {
+    if (query && !String(b.biker_id).toLowerCase().includes(query)) return false;
+    if (grp === 'experiment' && b.group !== 'experiment') return false;
+    if (grp === 'control' && b.group !== 'control') return false;
+    if (grp === 'zone_active' && b.zone_rides === 0) return false;
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;padding:24px;color:#94a3b8">No bikers match the selected criteria.</td></tr>`;
+    return;
+  }
+
+  const displayBikers = filtered.slice(0, 150);
+
+  tbody.innerHTML = displayBikers.map((b, i) => `
+    <tr>
+      <td style="color:#94a3b8;font-weight:600">${i + 1}</td>
+      <td style="font-family:monospace;font-weight:700;color:#0f172a">${b.biker_id}</td>
+      <td>
+        <span class="group-badge ${b.group}">
+          ${b.group === 'experiment' ? 'Experiment Group' : 'Control Group'}
+        </span>
+      </td>
+      <td style="font-weight:800;color:${b.zone_rides > 0 ? '#2563eb' : '#64748b'}">${b.zone_rides.toLocaleString()}</td>
+      <td style="font-weight:600">${b.city_total_rides.toLocaleString()}</td>
+      <td><span class="inc-delta-pill ${b.zone_share_pct > 0 ? 'blue' : 'gray'}">${b.zone_share_pct}%</span></td>
+      <td>${formatFareFull(b.total_fare)} Toman</td>
+      <td style="color:#059669;font-weight:700">+${formatFareFull(b.total_incentive)} inc</td>
+      <td>
+        <span class="badge ${b.is_active ? 'badge-critical' : 'badge-low_sample'}" style="font-size:9.5px;padding:1px 6px">
+          ${b.is_active ? 'ACTIVE' : 'INACTIVE'}
+        </span>
+      </td>
+    </tr>
+  `).join('');
+}
+
+async function exportIncentiveEvaluationCsv() {
+  if (!currentIncentiveData) {
+    alert('Please run the evaluation first to export results.');
+    return;
+  }
+
+  try {
+    const res = await fetch('/api/incentive-plan/export-csv', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ evaluation: currentIncentiveData }),
+    });
+
+    if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+
+    const blob = await res.blob();
+    const city = currentIncentiveData.city || 'fleet';
+    const date = currentIncentiveData.date || 'date';
+    downloadBlob(blob, `incentive_plan_eval_${city}_${date}.csv`);
+  } catch (err) {
+    console.warn('API CSV export failed, generating client CSV:', err);
+    const lines = [];
+    lines.push(`hex_id,resolution,total_rides,experiment_rides,control_rides,experiment_share_pct,activity_tier`);
+    (currentIncentiveData.hexagons || []).forEach(h => {
+      lines.push(`${h.hex_id},${h.resolution || 8},${h.total_rides},${h.experiment_rides},${h.control_rides},${h.experiment_share_pct},${h.activity_tier}`);
+    });
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    downloadBlob(blob, `incentive_plan_eval_${currentIncentiveData.city || 'city'}.csv`);
+  }
+}
+
+function exportIncentiveBikersCsv() {
+  if (!currentIncentiveData || !currentIncentiveData.bikers) {
+    alert('Please run the evaluation first.');
+    return;
+  }
+
+  const lines = ['biker_id,group,is_active,has_zone_rides,city_total_rides,zone_rides,zone_share_pct,total_fare,total_incentive'];
+  currentIncentiveData.bikers.forEach(b => {
+    lines.push(`${b.biker_id},${b.group},${b.is_active},${b.has_zone_rides},${b.city_total_rides},${b.zone_rides},${b.zone_share_pct},${b.total_fare},${b.total_incentive}`);
+  });
+
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+  const city = currentIncentiveData.city || 'fleet';
+  const date = currentIncentiveData.date || 'date';
+  downloadBlob(blob, `bikers_eval_${city}_${date}.csv`);
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+

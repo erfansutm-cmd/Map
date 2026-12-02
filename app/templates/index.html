@@ -27,6 +27,23 @@
       </div>
     </div>
 
+    <!-- Top-Level Tab Switcher Navigation -->
+    <div class="header-tab-nav">
+      <button type="button" id="tabBtnHexMap" class="header-tab-btn active" title="HexMap Fleet Dashboard">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <polygon points="12 2 2 7 2 17 12 22 22 17 22 7 12 2"></polygon>
+        </svg>
+        <span>HexMap Dashboard</span>
+      </button>
+      <button type="button" id="tabBtnIncentivePlan" class="header-tab-btn" title="Zone-Based Incentive Plan Results">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+        </svg>
+        <span>Zone Incentive Plan</span>
+        <span class="tab-badge-new">NEW</span>
+      </button>
+    </div>
+
     <!-- Sleek Integrated City Search Bar -->
     <div class="city-search-container">
       <form id="searchForm" style="display:flex;width:100%;align-items:center;position:relative">
@@ -118,8 +135,10 @@
     </div>
   </header>
 
-  <!-- Interactive Day Selector Strip with Calendar / Period Selector -->
-  <div class="days-selector-bar">
+  <!-- Tab 1: Main HexMap Dashboard View -->
+  <div id="hexmapView" class="tab-view-content active">
+    <!-- Interactive Day Selector Strip with Calendar / Period Selector -->
+    <div class="days-selector-bar">
     <div class="calendar-trigger-wrapper">
       <button id="btnCalendarTrigger" class="btn-calendar-trigger" title="Select Date Period">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -828,7 +847,328 @@
       </div>
     </div>
   </main>
-</div>
+  </div> <!-- /#hexmapView -->
+
+  <!-- Tab 2: Zone-Based Incentive Plan Results View -->
+  <div id="incentivePlanView" class="tab-view-content incentive-plan-view" style="display:none">
+    <div class="inc-container">
+      
+      <!-- Top Title & Overview Banner -->
+      <div class="inc-header-banner">
+        <div class="inc-header-text">
+          <div class="inc-title-row">
+            <span class="inc-badge">ZONE INCENTIVE EVALUATION</span>
+            <h2 class="inc-title">Zone-Based Incentive Plan Results</h2>
+          </div>
+          <p class="inc-subtitle">
+            Evaluate performance for a single date across the whole city and within the target incentive hexagons.
+            Upload the hexagons CSV and bikers CSV exported by the platform to compare Experiment vs Control groups.
+          </p>
+        </div>
+        <div class="inc-header-actions">
+          <button type="button" id="btnExportIncentiveCsv" class="btn-inc-secondary" style="display:none">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            Export Results CSV
+          </button>
+        </div>
+      </div>
+
+      <!-- Input Form Card -->
+      <div class="inc-card inc-form-card">
+        <form id="incentivePlanForm" onsubmit="return false;">
+          <div class="inc-form-grid">
+            
+            <!-- Column 1: Date & City Parameters -->
+            <div class="inc-form-col">
+              <label class="inc-label" for="incPlanDate">
+                <span>1. Evaluation Date (Single Day)</span>
+                <span class="inc-req">* Required</span>
+              </label>
+              <div class="inc-date-input-wrap">
+                <input type="date" id="incPlanDate" class="inc-input" required>
+              </div>
+              <div class="inc-chip-group">
+                <button type="button" class="inc-chip" id="btnIncDateToday">Today</button>
+                <button type="button" class="inc-chip" id="btnIncDateYesterday">Yesterday</button>
+                <button type="button" class="inc-chip" id="btnIncDateNov05">Nov 05 (Dataset)</button>
+              </div>
+
+              <label class="inc-label" for="incPlanCity" style="margin-top:14px">
+                <span>City &amp; Standard Filters</span>
+              </label>
+              <input type="text" id="incPlanCity" class="inc-input" value="isfahan" placeholder="City name...">
+              <div class="inc-filter-notes">
+                <span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> Customer ID = 2</span>
+                <span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> Status = DELIVERED</span>
+              </div>
+            </div>
+
+            <!-- Column 2: Incentive Zone Hexagons (CSV) -->
+            <div class="inc-form-col">
+              <div class="inc-label-row">
+                <label class="inc-label" for="incHexagonsInput">
+                  <span>2. Incentive Zone Hexagons (CSV)</span>
+                  <span class="inc-req">* Required</span>
+                </label>
+                <span id="incHexCountBadge" class="inc-count-badge">0 cells</span>
+              </div>
+
+              <div class="inc-upload-toolbar">
+                <button type="button" id="btnUploadHexCsv" class="inc-tool-btn">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                  Upload Hex CSV
+                </button>
+                <input type="file" id="fileHexCsvInput" accept=".csv" style="display:none">
+                <button type="button" id="btnImportMapHexagons" class="inc-tool-btn inc-tool-highlight" title="Import selected hexagons from map">
+                  🗺️ Use Map Cells (<span id="incMapSelectionCount">0</span>)
+                </button>
+              </div>
+
+              <textarea id="incHexagonsInput" class="inc-textarea" rows="4" placeholder="Upload or paste hexagon CSV (e.g. hex_id,resolution,latitude,longitude,city)..."></textarea>
+              <div class="inc-help-text">CSV format exported by this app (contains <code>hex_id</code> column)</div>
+            </div>
+
+            <!-- Column 3: Experiment & All Bikers (CSV) -->
+            <div class="inc-form-col">
+              <div class="inc-label-row">
+                <label class="inc-label" for="incExpBikersInput">
+                  <span>3. Experiment Group Bikers (CSV)</span>
+                  <span class="inc-req">* Required</span>
+                </label>
+                <span id="incExpCountBadge" class="inc-count-badge">0 bikers</span>
+              </div>
+              <div class="inc-upload-toolbar">
+                <button type="button" id="btnUploadExpCsv" class="inc-tool-btn">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                  Upload Biker CSV
+                </button>
+                <input type="file" id="fileExpCsvInput" accept=".csv" style="display:none">
+              </div>
+              <textarea id="incExpBikersInput" class="inc-textarea" rows="2" placeholder="Upload or paste experiment bikers CSV (e.g. biker_id,...)..."></textarea>
+
+              <div class="inc-label-row" style="margin-top:10px">
+                <label class="inc-label" for="incAllBikersInput">
+                  <span>4. All Bikers (CSV) &rarr; Control Group</span>
+                  <span class="inc-opt">Optional</span>
+                </label>
+                <span id="incCtrlCountBadge" class="inc-count-badge">Auto</span>
+              </div>
+              <div class="inc-upload-toolbar">
+                <button type="button" id="btnUploadAllCsv" class="inc-tool-btn">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                  Upload All Bikers CSV
+                </button>
+                <input type="file" id="fileAllCsvInput" accept=".csv" style="display:none">
+              </div>
+              <textarea id="incAllBikersInput" class="inc-textarea" rows="2" placeholder="Optional: Upload all bikers CSV (Control = All - Exp). If left empty, all other active city bikers become control."></textarea>
+            </div>
+
+          </div>
+
+          <div class="inc-form-footer">
+            <button type="button" id="btnRunIncentiveEvaluation" class="btn-run-evaluation">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+              <span>Evaluate Zone Incentive Plan</span>
+            </button>
+            <div id="incEvalSpinner" class="inc-eval-spinner" style="display:none">
+              <div class="days-circle-spin"></div>
+              <span>Processing rides and computing group statistics...</span>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <!-- Results Area -->
+      <div id="incResultsArea" style="display:none">
+        
+        <!-- Executive KPI Comparison Grid -->
+        <div class="inc-kpi-grid">
+          
+          <!-- Card 1: Selected Zone Rides -->
+          <div class="inc-kpi-card highlight-border-blue">
+            <div class="inc-kpi-header">
+              <span class="inc-kpi-title">RIDES IN SELECTED ZONE</span>
+              <span class="inc-kpi-tag blue">Incentive Target</span>
+            </div>
+            <div class="inc-kpi-main-val" id="incValZoneTotalRides">0</div>
+            <div class="inc-kpi-sub-breakdown">
+              <div class="inc-kpi-sub-row">
+                <span class="dot exp-dot"></span>
+                <span>Experiment: <b id="incValExpZoneRides">0</b> rides</span>
+                <span id="incValExpDominanceBadge" class="inc-delta-pill blue">0%</span>
+              </div>
+              <div class="inc-kpi-sub-row">
+                <span class="dot ctrl-dot"></span>
+                <span>Control: <b id="incValCtrlZoneRides">0</b> rides</span>
+                <span id="incValCtrlDominanceBadge" class="inc-delta-pill gray">0%</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 2: Whole City Total Rides -->
+          <div class="inc-kpi-card">
+            <div class="inc-kpi-header">
+              <span class="inc-kpi-title">RIDES IN WHOLE CITY</span>
+              <span class="inc-kpi-tag slate">Citywide Scope</span>
+            </div>
+            <div class="inc-kpi-main-val" id="incValCityTotalRides">0</div>
+            <div class="inc-kpi-sub-breakdown">
+              <div class="inc-kpi-sub-row">
+                <span>Zone Share of City: <b id="incValZoneCityShare">0.0%</b></span>
+              </div>
+              <div class="inc-kpi-sub-row">
+                <span>Exp: <b id="incValExpCityRides">0</b> &bull; Ctrl: <b id="incValCtrlCityRides">0</b></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 3: Zone Rides Uplift -->
+          <div class="inc-kpi-card highlight-border-green">
+            <div class="inc-kpi-header">
+              <span class="inc-kpi-title">ZONE RIDES UPLIFT</span>
+              <span class="inc-kpi-tag green">Experiment vs Control</span>
+            </div>
+            <div class="inc-kpi-main-val" id="incValZoneUpliftPct">+0.0%</div>
+            <div class="inc-kpi-sub-breakdown">
+              <div class="inc-kpi-sub-row">
+                <span>Rides Difference: <b id="incValZoneRidesDiff">+0</b> rides</span>
+              </div>
+              <div class="inc-kpi-sub-row">
+                <span>Zone Penetration: Exp <b id="incValExpPenetration">0%</b> vs Ctrl <b id="incValCtrlPenetration">0%</b></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 4: Rides per Active Biker -->
+          <div class="inc-kpi-card">
+            <div class="inc-kpi-header">
+              <span class="inc-kpi-title">AVG RIDES / ACTIVE BIKER</span>
+              <span class="inc-kpi-tag amber">Biker Productivity</span>
+            </div>
+            <div class="inc-kpi-main-val" id="incValPerBikerUplift">+0.0%</div>
+            <div class="inc-kpi-sub-breakdown">
+              <div class="inc-kpi-sub-row">
+                <span>Exp in Zone: <b id="incValExpAvgZoneRides">0.0</b> rides/biker</span>
+              </div>
+              <div class="inc-kpi-sub-row">
+                <span>Ctrl in Zone: <b id="incValCtrlAvgZoneRides">0.0</b> rides/biker</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Side-by-Side Experiment vs Control Comparison Matrix -->
+        <div class="inc-card" style="margin-top:18px">
+          <div class="inc-card-header">
+            <div>
+              <h3 class="inc-card-title">Experiment Group vs Control Group Performance Comparison</h3>
+              <p class="inc-card-desc">Comparing rides inside the incentive zone vs across the whole city (customer_id = 2, DELIVERED)</p>
+            </div>
+          </div>
+          <div class="inc-table-responsive">
+            <table class="inc-table">
+              <thead>
+                <tr>
+                  <th style="width:28%">Performance Metric</th>
+                  <th style="width:24%;background:#eff6ff;color:#1e40af">Experiment Group</th>
+                  <th style="width:24%;background:#f8fafc;color:#475569">Control Group</th>
+                  <th style="width:24%;background:#f0fdf4;color:#166534">Delta / Uplift</th>
+                </tr>
+              </thead>
+              <tbody id="incComparisonTableBody">
+                <!-- Dynamically populated rows -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Hexagon Level Breakdown (More Active & Less Active Hexagons) -->
+        <div class="inc-card" style="margin-top:18px">
+          <div class="inc-card-header">
+            <div>
+              <h3 class="inc-card-title">Zone Hexagons Activity Breakdown</h3>
+              <p class="inc-card-desc">Identify more active ("Hot / Peak") and less active ("Cold / Low") hexagons within the incentive target zone</p>
+            </div>
+            <div class="inc-filter-chips">
+              <button type="button" class="inc-filter-chip active" data-hex-filter="all">All Hexagons (<span id="incHexAllCount">0</span>)</button>
+              <button type="button" class="inc-filter-chip" data-hex-filter="high">🔥 Highly Active (<span id="incHexHighCount">0</span>)</button>
+              <button type="button" class="inc-filter-chip" data-hex-filter="medium">⚡ Moderate (<span id="incHexMedCount">0</span>)</button>
+              <button type="button" class="inc-filter-chip" data-hex-filter="low">❄️ Cold / Low (<span id="incHexLowCount">0</span>)</button>
+            </div>
+          </div>
+          <div class="inc-table-responsive">
+            <table class="inc-table" id="incHexTable">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Hexagon ID</th>
+                  <th>Resolution</th>
+                  <th>Total Zone Rides</th>
+                  <th>Experiment Rides</th>
+                  <th>Control Rides</th>
+                  <th>Exp Share %</th>
+                  <th>Activity Status</th>
+                  <th>Mean Accept Duration</th>
+                  <th>Avg Biker Fare</th>
+                  <th>Avg Incentive</th>
+                </tr>
+              </thead>
+              <tbody id="incHexTableBody">
+                <!-- Dynamically populated hexagon rows -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Per-Biker Detailed View at the End -->
+        <div class="inc-card" style="margin-top:18px;margin-bottom:40px">
+          <div class="inc-card-header">
+            <div>
+              <h3 class="inc-card-title">Per-Biker Performance View</h3>
+              <p class="inc-card-desc">Individual biker performance on the evaluation date comparing rides inside the zone vs total city rides</p>
+            </div>
+            <div class="inc-biker-controls">
+              <input type="text" id="incBikerSearchInput" class="inc-search-box" placeholder="Search Biker ID...">
+              <select id="incBikerGroupFilter" class="inc-select">
+                <option value="all">All Evaluated Bikers</option>
+                <option value="experiment">Experiment Group Only</option>
+                <option value="control">Control Group Only</option>
+                <option value="zone_active">Active in Incentive Zone</option>
+              </select>
+              <button type="button" id="btnExportBikersCsv" class="btn-inc-secondary">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                Export Evaluation CSV
+              </button>
+            </div>
+          </div>
+          <div class="inc-table-responsive" style="max-height:550px;overflow-y:auto">
+            <table class="inc-table" id="incBikersTable">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Biker ID</th>
+                  <th>Assigned Group</th>
+                  <th>Rides in Zone</th>
+                  <th>Total City Rides</th>
+                  <th>Zone Share %</th>
+                  <th>Total Biker Fare</th>
+                  <th>Total Incentive</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="incBikersTableBody">
+                <!-- Dynamically populated biker rows -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </div> <!-- /#incResultsArea -->
+
+    </div> <!-- /.inc-container -->
+  </div> <!-- /#incentivePlanView -->
+</div> <!-- /.app-container -->
 
 <!-- Initial City & Period Setup Modal -->
 <div id="initSessionModal" class="modal-overlay open">

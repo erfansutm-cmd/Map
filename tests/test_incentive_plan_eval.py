@@ -1,0 +1,197 @@
+"""
+Unit and Integration Tests for Zone-Based Incentive Plan Results & Evaluation.
+Tests CSV parsing, metric calculations (city rides + zone rides for Exp vs Ctrl),
+hexagon activity tiering (hot vs cold), per-biker view, and FastAPI endpoints.
+"""
+import unittest
+from fastapi.testclient import TestClient
+import pandas as pd
+
+from app.main import app
+from app.incentive_eval import (
+    parse_hexagons_csv,
+    parse_bikers_csv,
+    evaluate_incentive_plan,
+    generate_incentive_eval_csv,
+)
+
+
+class TestIncentivePlanEvaluation(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(app)
+
+    def test_parse_hexagons_csv(self):
+        """Verify parsing hexagons CSV with standard app export headers."""
+        csv_data = """hex_id,resolution,latitude,longitude,city
+882c1664cbfffff,8,35.8767,43.8175,isfahan
+882c1664c9fffff,8,35.8768,43.8176,isfahan
+"""
+        hexes = parse_hexagons_csv(csv_data)
+        self.assertEqual(len(hexes), 2)
+        self.assertIn("882c1664cbfffff", hexes)
+        self.assertIn("882c1664c9fffff", hexes)
+
+    def test_parse_bikers_csv(self):
+        """Verify parsing biker IDs from app export CSV."""
+        csv_data = """biker_id,total_rides_in_period,total_rides_in_boundary,percentage_of_rides_in_boundary
+5001,20,12,60.0
+5002,15,3,20.0
+5003,8,0,0.0
+"""
+        bikers = parse_bikers_csv(csv_data)
+        self.assertEqual(len(bikers), 3)
+        self.assertEqual(bikers, ["5001", "5002", "5003"])
+
+    def test_evaluate_incentive_plan_metrics(self):
+        """Verify evaluation correctly computes city rides + zone rides for Exp vs Ctrl groups."""
+        hex_zone = ["882c1664cbfffff"]
+        exp_bikers = ["101", "102"]
+        all_bikers = ["101", "102", "103", "104"]
+
+        # Synthetic orders dataframe
+        df = pd.DataFrame({
+            "order_id": ["O1", "O2", "O3", "O4", "O5", "O6"],
+            "customer_id": [2, 2, 2, 2, 2, 2],
+            "status": ["DELIVERED"] * 6,
+            "biker_id": ["101", "101", "102", "103", "104", "105"],
+            # Orders O1, O2, O4 are in zone (lat/lng inside 882c1664cbfffff)
+            "source_latitude": [35.8767, 35.8768, 30.0, 35.8767, 30.0, 30.0],
+            "source_longitude": [43.8175, 43.8176, 50.0, 43.8175, 50.0, 50.0],
+            "destination_latitude": [35.87, 35.87, 30.0, 35.87, 30.0, 30.0],
+            "destination_longitude": [43.81, 43.81, 50.0, 43.81, 50.0, 50.0],
+            "final_biker_fare": [50000, 52000, 40000, 45000, 41000, 39000],
+            "incentive": [5000, 6000, 0, 0, 0, 0],
+            "create_to_accept_contractual": [10.0, 12.0, 8.0, 15.0, 9.0, 7.0],
+        })
+
+        results = evaluate_incentive_plan(
+            df=df,
+            target_hexes=hex_zone,
+            experiment_biker_ids=exp_bikers,
+            all_biker_ids=all_bikers,
+            city="isfahan",
+            date="2026-11-10",
+        )
+
+        self.assertEqual(results["status"], "success")
+        self.assertEqual(results["total_city_orders"], 6)
+        self.assertEqual(results["total_zone_orders"], 3)  # O1, O2, O4
+
+        # Experiment group (bikers 101, 102):
+        # 101 did O1, O2 (both in zone). 102 did O3 (city, outside zone).
+        # Total city rides = 3. Total zone rides = 2.
+        exp_stats = results["summary"]["experiment"]
+        self.assertEqual(exp_stats["city_total_rides"], 3)
+        self.assertEqual(exp_stats["zone_rides"], 2)
+        self.assertEqual(exp_stats["active_bikers_count"], 2)
+
+        # Control group (all_bikers - exp = 103, 104):
+        # 103 did O4 (in zone). 104 did O5 (city, outside zone).
+        # Total city rides = 2. Total zone rides = 1.
+        ctrl_stats = results["summary"]["control"]
+        self.assertEqual(ctrl_stats["city_total_rides"], 2)
+        self.assertEqual(ctrl_stats["zone_rides"], 1)
+        self.assertEqual(ctrl_stats["active_bikers_count"], 2)
+
+        # Comparison / Uplift
+        comp = results["summary"]["comparison"]
+        self.assertEqual(comp["zone_rides_diff"], 1)  # 2 - 1 = +1 ride
+        self.assertEqual(comp["zone_rides_uplift_pct"], 100.0)  # +100%
+
+        # Hexagons activity breakdown
+        hexagons = results["hexagons"]
+        self.assertEqual(len(hexagons), 1)
+        self.assertEqual(hexagons[0]["hex_id"], "882c1664cbfffff")
+        self.assertEqual(hexagons[0]["total_rides"], 3)
+        self.assertEqual(hexagons[0]["experiment_rides"], 2)
+        self.assertEqual(hexagons[0]["control_rides"], 1)
+
+        # Per-biker view
+        bikers = results["bikers"]
+        biker_map = {b["biker_id"]: b for b in bikers}
+        self.assertEqual(biker_map["101"]["zone_rides"], 2)
+        self.assertEqual(biker_map["101"]["city_total_rides"], 2)
+        self.assertEqual(biker_map["101"]["group"], "experiment")
+        self.assertEqual(biker_map["103"]["zone_rides"], 1)
+        self.assertEqual(biker_map["103"]["group"], "control")
+
+    def test_generate_incentive_eval_csv(self):
+        """Verify CSV serialization contains summary, hexagon breakdown, and per-biker records."""
+        eval_data = {
+            "city": "ISFAHAN",
+            "date": "2026-11-10",
+            "summary": {
+                "experiment": {
+                    "total_pool_bikers": 10, "active_bikers_count": 8, "active_rate_pct": 80.0,
+                    "zone_active_bikers_count": 6, "zone_penetration_pct": 75.0,
+                    "city_total_rides": 50, "zone_rides": 30, "zone_rides_share_pct": 60.0,
+                    "avg_zone_rides_per_active_biker": 3.75, "avg_city_rides_per_active_biker": 6.25,
+                    "mean_accept_duration": 11.2, "avg_fare": 45000, "avg_incentive": 4000,
+                },
+                "control": {
+                    "total_pool_bikers": 10, "active_bikers_count": 7, "active_rate_pct": 70.0,
+                    "zone_active_bikers_count": 3, "zone_penetration_pct": 42.9,
+                    "city_total_rides": 42, "zone_rides": 15, "zone_rides_share_pct": 35.7,
+                    "avg_zone_rides_per_active_biker": 2.14, "avg_city_rides_per_active_biker": 6.0,
+                    "mean_accept_duration": 12.0, "avg_fare": 43000, "avg_incentive": 1000,
+                },
+                "comparison": {
+                    "zone_rides_diff": 15, "zone_rides_uplift_pct": 100.0, "rides_per_biker_uplift_pct": 75.2,
+                    "zone_share_delta_pct": 24.3, "experiment_zone_dominance_pct": 66.7,
+                },
+            },
+            "hexagons": [
+                {
+                    "hex_id": "882c1664cbfffff", "resolution": 8, "total_rides": 30,
+                    "experiment_rides": 20, "control_rides": 10, "other_rides": 0,
+                    "experiment_share_pct": 66.7, "activity_tier": "high",
+                    "mean_accept_duration": 11.0, "avg_fare": 45000, "avg_incentive": 4000,
+                }
+            ],
+            "bikers": [
+                {
+                    "biker_id": "1001", "group": "experiment", "is_active": True, "has_zone_rides": True,
+                    "city_total_rides": 12, "zone_rides": 8, "zone_share_pct": 66.7,
+                    "total_fare": 360000, "total_incentive": 32000,
+                }
+            ],
+        }
+
+        csv_text = generate_incentive_eval_csv(eval_data)
+        self.assertIn("ZONE INCENTIVE PLAN EVALUATION", csv_text)
+        self.assertIn("Rides in Selected Zone,30,15,15 (100.0%)", csv_text)
+        self.assertIn("882c1664cbfffff,8,30,20,10,0,66.7,high,11.0,45000,4000", csv_text)
+        self.assertIn("1001,experiment,True,True,12,8,66.7,360000,32000", csv_text)
+
+    def test_api_endpoints_incentive_plan(self):
+        """Test POST /api/incentive-plan/evaluate and POST /api/incentive-plan/export-csv endpoints."""
+        csv_hex = """hex_id,resolution,latitude,longitude,city
+882c1664cbfffff,8,35.8767,43.8175,isfahan
+"""
+        csv_bikers = """biker_id,total_rides_in_period
+5001,10
+5002,15
+"""
+        payload = {
+            "city": "isfahan",
+            "date": "2026-11-05",
+            "hexagons_csv": csv_hex,
+            "experiment_bikers_csv": csv_bikers,
+        }
+
+        res = self.client.post("/api/incentive-plan/evaluate", json=payload)
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data["status"], "success")
+        self.assertIn("summary", data)
+        self.assertIn("hexagons", data)
+        self.assertIn("bikers", data)
+
+        # Test CSV export
+        res_csv = self.client.post("/api/incentive-plan/export-csv", json={"evaluation": data})
+        self.assertEqual(res_csv.status_code, 200)
+        self.assertIn("ZONE INCENTIVE PLAN EVALUATION", res_csv.text)
+
+
+if __name__ == "__main__":
+    unittest.main()

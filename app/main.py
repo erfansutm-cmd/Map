@@ -31,6 +31,12 @@ from app.export_biker_csv import generate_biker_rides_csv, compute_biker_boundar
 from app.export_hexagons import generate_hexagons_csv, generate_hexagons_txt, resolve_hexagons_by_resolution
 from app.export_html import build_standalone_html
 from app.export_kml import build_kml_boundaries, build_kml_outer_boundary
+from app.incentive_eval import (
+    evaluate_incentive_plan,
+    parse_hexagons_csv,
+    parse_bikers_csv,
+    generate_incentive_eval_csv,
+)
 from app.file_cache import (
     save_df_to_file,
     load_df_from_file,
@@ -842,6 +848,114 @@ async def upload_csv_data(
         return analysis
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/incentive-plan/evaluate")
+def evaluate_incentive_plan_endpoint(payload: Dict[str, Any]):
+    """
+    Evaluate zone-based incentive plan performance on a single date.
+    Calculates whole-city rides vs selected-zone rides for Experiment vs Control groups,
+    identifies hot/cold hexagons, and provides per-biker breakdown.
+    """
+    city = str(payload.get("city") or settings.DEFAULT_CITY).strip().lower()
+    raw_date = str(payload.get("date") or "").strip()
+    if not raw_date or raw_date.lower() == "today":
+        from datetime import datetime
+        raw_date = datetime.now().strftime("%Y-%m-%d")
+
+    target_date = raw_date
+    layer = str(payload.get("layer") or "source").strip().lower()
+    customer_id = int(payload.get("customer_id") or 2)
+    status = str(payload.get("status") or "DELIVERED").strip().upper()
+
+    # Parse hexagons
+    raw_hexagons = payload.get("hexagons") or payload.get("hexagons_csv") or []
+    if isinstance(raw_hexagons, str):
+        target_hexes = parse_hexagons_csv(raw_hexagons)
+    elif isinstance(raw_hexagons, list):
+        target_hexes = []
+        for h in raw_hexagons:
+            if isinstance(h, dict):
+                v = str(h.get("hex_id") or h.get("hex") or "").strip().lower()
+                if v:
+                    target_hexes.append(v)
+            elif str(h).strip():
+                target_hexes.append(str(h).strip().lower())
+    else:
+        target_hexes = []
+
+    if not target_hexes:
+        raise HTTPException(status_code=400, detail="No valid hexagons provided for the incentive zone")
+
+    # Parse experiment bikers
+    raw_exp = payload.get("experiment_bikers") or payload.get("experiment_bikers_csv") or []
+    if isinstance(raw_exp, str):
+        exp_bikers = parse_bikers_csv(raw_exp)
+    elif isinstance(raw_exp, list):
+        exp_bikers = [str(b).strip() for b in raw_exp if str(b).strip()]
+    else:
+        exp_bikers = []
+
+    if not exp_bikers:
+        raise HTTPException(status_code=400, detail="No experiment group bikers provided")
+
+    # Parse all bikers / control group
+    raw_all = payload.get("all_bikers") or payload.get("all_bikers_csv")
+    all_bikers = None
+    if raw_all is not None:
+        if isinstance(raw_all, str) and raw_all.strip():
+            all_bikers = parse_bikers_csv(raw_all)
+        elif isinstance(raw_all, list) and raw_all:
+            all_bikers = [str(b).strip() for b in raw_all if str(b).strip()]
+
+    # Fetch orders for that single date
+    try:
+        df, data_source_label, _, _ = fetch_orders(
+            city=city,
+            status=status,
+            customer_id=customer_id,
+            start_date=target_date,
+            end_date=target_date,
+            force_refresh=False,
+        )
+    except Exception:
+        df, data_source_label, _, _ = generate_fallback_orders(
+            city=city,
+            start_date=target_date,
+            end_date=target_date,
+            force_refresh=False,
+        )
+
+    results = evaluate_incentive_plan(
+        df=df,
+        target_hexes=target_hexes,
+        experiment_biker_ids=exp_bikers,
+        all_biker_ids=all_bikers,
+        city=city,
+        date=target_date,
+        layer=layer,
+    )
+    results["data_source"] = data_source_label
+    return results
+
+
+@app.post("/api/incentive-plan/export-csv")
+def export_incentive_plan_csv(payload: Dict[str, Any]):
+    """Export incentive plan evaluation summary and per-biker results as CSV."""
+    eval_data = payload.get("evaluation") or payload
+    if not eval_data or not isinstance(eval_data, dict):
+        raise HTTPException(status_code=400, detail="Invalid evaluation data")
+
+    csv_text = generate_incentive_eval_csv(eval_data)
+    city = str(eval_data.get("city") or "city").strip().lower()
+    date = str(eval_data.get("date") or "date").strip()
+    filename = f"incentive_plan_eval_{city}_{date}.csv"
+
+    return Response(
+        content=csv_text,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @app.get("/health")
