@@ -5100,10 +5100,22 @@ function setupIncentivePlanTab() {
     });
   }
 
-  // Run Evaluation Button
+  // Run & Refresh Evaluation Buttons
   const btnRun = document.getElementById('btnRunIncentiveEvaluation');
   if (btnRun) {
-    btnRun.addEventListener('click', runIncentivePlanEvaluation);
+    btnRun.addEventListener('click', () => runIncentivePlanEvaluation(false));
+  }
+  const btnRefresh = document.getElementById('btnRefreshIncentiveEvaluation');
+  if (btnRefresh) {
+    btnRefresh.addEventListener('click', () => runIncentivePlanEvaluation(true));
+  }
+  const btnHeaderRefresh = document.getElementById('btnHeaderRefreshIncentive');
+  if (btnHeaderRefresh) {
+    btnHeaderRefresh.addEventListener('click', () => runIncentivePlanEvaluation(true));
+  }
+  const btnMatrixRefresh = document.getElementById('btnMatrixRefreshIncentive');
+  if (btnMatrixRefresh) {
+    btnMatrixRefresh.addEventListener('click', () => runIncentivePlanEvaluation(true));
   }
 
   // Hexagon filter chips
@@ -5133,15 +5145,21 @@ function setupIncentivePlanTab() {
   if (btnExportBikers) btnExportBikers.addEventListener('click', exportIncentiveBikersCsv);
 }
 
-async function runIncentivePlanEvaluation() {
+async function runIncentivePlanEvaluation(isRefresh = false) {
   const city = (document.getElementById('incPlanCity').value || state.city || 'isfahan').trim().toLowerCase();
   const date = document.getElementById('incPlanDate').value;
   const hexCsv = document.getElementById('incHexagonsInput').value.trim();
   const expCsv = document.getElementById('incExpBikersInput').value.trim();
   const allCsv = document.getElementById('incAllBikersInput').value.trim();
+
   const spinner = document.getElementById('incEvalSpinner');
+  const spinnerText = document.getElementById('incEvalSpinnerText');
   const btnRun = document.getElementById('btnRunIncentiveEvaluation');
+  const btnRefresh = document.getElementById('btnRefreshIncentiveEvaluation');
+  const btnHeaderRefresh = document.getElementById('btnHeaderRefreshIncentive');
+  const btnMatrixRefresh = document.getElementById('btnMatrixRefreshIncentive');
   const resultsArea = document.getElementById('incResultsArea');
+  const refreshBadge = document.getElementById('incRefreshTimestampBadge');
 
   if (!date) {
     alert('Please select an evaluation date.');
@@ -5156,11 +5174,19 @@ async function runIncentivePlanEvaluation() {
     return;
   }
 
+  if (spinnerText) {
+    spinnerText.textContent = isRefresh
+      ? 'Querying ClickHouse database directly (no cache) & re-calculating...'
+      : 'Processing rides and computing group statistics...';
+  }
   if (spinner) spinner.style.display = 'inline-flex';
   if (btnRun) btnRun.disabled = true;
+  if (btnRefresh) btnRefresh.disabled = true;
+  if (btnHeaderRefresh) btnHeaderRefresh.disabled = true;
+  if (btnMatrixRefresh) btnMatrixRefresh.disabled = true;
 
   try {
-    const res = await fetch('/api/incentive-plan/evaluate', {
+    const res = await fetch(`/api/incentive-plan/evaluate?_ts=${Date.now()}`, {
       method: 'POST',
       cache: 'no-store',
       headers: {
@@ -5179,6 +5205,7 @@ async function runIncentivePlanEvaluation() {
         status: 'DELIVERED',
         use_cache: false,
         force_refresh: true,
+        _ts: Date.now(),
       })
     });
 
@@ -5193,15 +5220,33 @@ async function runIncentivePlanEvaluation() {
     renderIncentiveEvaluationResults(data);
     if (resultsArea) {
       resultsArea.style.display = 'block';
-      resultsArea.scrollIntoView({ behavior: 'smooth' });
+      if (!isRefresh) {
+        resultsArea.scrollIntoView({ behavior: 'smooth' });
+      }
     }
     const btnExp = document.getElementById('btnExportIncentiveCsv');
     if (btnExp) btnExp.style.display = 'inline-flex';
+    if (btnHeaderRefresh) btnHeaderRefresh.style.display = 'inline-flex';
+
+    // Show refreshed timestamp
+    const nowTime = new Date().toLocaleTimeString();
+    if (refreshBadge) {
+      refreshBadge.style.display = 'inline-flex';
+      refreshBadge.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> Refreshed from DB at ${nowTime}`;
+    }
+
+    const sourceBadge = document.getElementById('incDbSourceBadge');
+    if (sourceBadge && data.data_source) {
+      sourceBadge.textContent = `⚡ ${data.data_source}`;
+    }
   } catch (e) {
     alert('Failed to evaluate incentive plan: ' + e.message);
   } finally {
     if (spinner) spinner.style.display = 'none';
     if (btnRun) btnRun.disabled = false;
+    if (btnRefresh) btnRefresh.disabled = false;
+    if (btnHeaderRefresh) btnHeaderRefresh.disabled = false;
+    if (btnMatrixRefresh) btnMatrixRefresh.disabled = false;
   }
 }
 

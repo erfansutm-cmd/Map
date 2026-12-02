@@ -3839,6 +3839,59 @@ body.map-only-mode .btn-exit-map-only {
   box-shadow: 0 3px 8px rgba(37, 99, 235, 0.35);
 }
 
+.btn-refresh-evaluation {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8.5px 18px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  background: #f8fafc;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.btn-refresh-evaluation:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+  color: #2563eb;
+}
+
+.btn-refresh-evaluation:disabled,
+.btn-run-evaluation:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.inc-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #0369a1;
+  background: #e0f2fe;
+  border: 1px solid #bae6fd;
+  padding: 3px 9px;
+  border-radius: 12px;
+}
+
+.inc-refresh-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #15803d;
+  background: #dcfce7;
+  border: 1px solid #bbf7d0;
+  padding: 4px 10px;
+  border-radius: 12px;
+}
+
 .inc-eval-spinner {
   display: inline-flex;
   align-items: center;

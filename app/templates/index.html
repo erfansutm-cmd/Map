@@ -865,7 +865,11 @@
             Upload the hexagons CSV and bikers CSV exported by the platform to compare Experiment vs Control groups.
           </p>
         </div>
-        <div class="inc-header-actions">
+        <div class="inc-header-actions" style="display:flex;align-items:center;gap:8px">
+          <button type="button" id="btnHeaderRefreshIncentive" class="btn-inc-secondary" style="display:none" title="Get data again from database without any cache and re-calculate">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+            <span>Refresh from DB</span>
+          </button>
           <button type="button" id="btnExportIncentiveCsv" class="btn-inc-secondary" style="display:none">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
             Export Results CSV
@@ -995,15 +999,20 @@
 
           </div>
 
-          <div class="inc-form-footer">
+          <div class="inc-form-footer" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
             <button type="button" id="btnRunIncentiveEvaluation" class="btn-run-evaluation">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
               <span>Evaluate Zone Incentive Plan</span>
             </button>
+            <button type="button" id="btnRefreshIncentiveEvaluation" class="btn-refresh-evaluation" title="Get data again from database without any cache and calculate again">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+              <span>Refresh from DB &amp; Re-calculate</span>
+            </button>
             <div id="incEvalSpinner" class="inc-eval-spinner" style="display:none">
               <div class="days-circle-spin"></div>
-              <span>Processing rides and computing group statistics...</span>
+              <span id="incEvalSpinnerText">Processing rides and computing group statistics...</span>
             </div>
+            <div id="incRefreshTimestampBadge" class="inc-refresh-badge" style="display:none"></div>
           </div>
         </form>
       </div>
@@ -1116,10 +1125,17 @@
 
         <!-- Side-by-Side Experiment vs Control Comparison Matrix -->
         <div class="inc-card" style="margin-top:18px">
-          <div class="inc-card-header">
+          <div class="inc-card-header" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
             <div>
               <h3 class="inc-card-title">Experiment Group vs Control Group Performance Comparison</h3>
               <p class="inc-card-desc">Comparing rides inside the incentive zone vs across the whole city (customer_id = 2, DELIVERED)</p>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <span id="incDbSourceBadge" class="inc-live-badge">⚡ Live DB Query (Uncached)</span>
+              <button type="button" id="btnMatrixRefreshIncentive" class="btn-inc-secondary" style="padding:4px 9px;font-size:11.5px" title="Get data again from DB without cache and re-calculate">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                Refresh Data
+              </button>
             </div>
           </div>
           <div class="inc-table-responsive">
