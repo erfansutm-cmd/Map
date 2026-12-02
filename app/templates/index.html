@@ -890,17 +890,17 @@
                 <div class="inc-date-trigger-bar" id="btnIncDateTrigger" title="Click to pick evaluation date">
                   <div style="display:flex;align-items:center;gap:8px">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-                    <span id="incSelectedDateDisplay" style="font-weight:700;color:#0f172a;font-size:13px">Nov 05, 2026 (Dataset)</span>
+                    <span id="incSelectedDateDisplay" style="font-weight:700;color:#0f172a;font-size:13px">Today</span>
                   </div>
-                  <span class="inc-date-badge" id="incSelectedDateBadge">Dataset</span>
+                  <span class="inc-date-badge" id="incSelectedDateBadge">Today</span>
                 </div>
-                <input type="hidden" id="incPlanDate" value="2026-11-05">
+                <input type="hidden" id="incPlanDate" value="">
 
                 <!-- Quick Date Presets -->
                 <div class="inc-chip-group" style="margin: 8px 0 10px 0;">
-                  <button type="button" class="inc-chip" id="btnIncDateToday">Today</button>
+                  <button type="button" class="inc-chip active" id="btnIncDateToday">Today</button>
                   <button type="button" class="inc-chip" id="btnIncDateYesterday">Yesterday</button>
-                  <button type="button" class="inc-chip active" id="btnIncDateNov05">Nov 05 (Dataset)</button>
+                  <button type="button" class="inc-chip" id="btnIncDateNov05">Nov 05 (Dataset)</button>
                 </div>
 
                 <!-- Interactive Visual Calendar for Single Day Selection -->

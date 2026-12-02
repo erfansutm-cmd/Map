@@ -1286,6 +1286,9 @@ function initSessionDialog() {
       if (typeof switchMainTab === 'function') {
         switchMainTab('incentivePlan');
       }
+      if (typeof setIncEvaluationDate === 'function') {
+        setIncEvaluationDate(targetDate);
+      }
     });
   }
 
@@ -4822,10 +4825,13 @@ function setupIncentivePlanTab() {
       const countEl = document.getElementById('incMapSelectionCount');
       if (countEl) countEl.textContent = mapSelCount;
 
-      // Sync evaluation date from state
-      const targetDate = state.endDate || '2026-11-05';
+      // Keep selected date if already chosen, otherwise default to today
       if (typeof setIncEvaluationDate === 'function') {
-        setIncEvaluationDate(targetDate);
+        const curDate = (incCalState && incCalState.selectedDate) || (hiddenDateInp && hiddenDateInp.value);
+        if (!curDate) {
+          const todayStr = new Date().toISOString().split('T')[0];
+          setIncEvaluationDate(todayStr);
+        }
       }
 
       setTimeout(() => { if (incPlanMap) incPlanMap.invalidateSize(); }, 60);
@@ -4836,11 +4842,13 @@ function setupIncentivePlanTab() {
   tabBtnHexMap.addEventListener('click', () => switchMainTab('hexmap'));
   tabBtnIncentivePlan.addEventListener('click', () => switchMainTab('incentivePlan'));
 
-  // Single-Day Evaluation Date Visual Calendar State & Logic
+  // Single-Day Evaluation Date Visual Calendar State & Logic (Default: Today)
+  const todayDateStr = new Date().toISOString().split('T')[0];
+  const now = new Date();
   const incCalState = {
-    selectedDate: '2026-11-05',
-    viewYear: 2026,
-    viewMonth: 10, // 0-indexed (10 = November)
+    selectedDate: todayDateStr,
+    viewYear: now.getFullYear(),
+    viewMonth: now.getMonth(), // 0-indexed
   };
 
   const hiddenDateInp = document.getElementById('incPlanDate');
@@ -4879,15 +4887,15 @@ function setupIncentivePlanTab() {
     let label = formatDateReadable(dateStr);
     let badgeText = 'Selected';
 
-    if (dateStr === '2026-11-05') {
-      label = 'Nov 05, 2026 (Dataset)';
-      badgeText = 'Dataset';
-    } else if (dateStr === todayStr) {
+    if (dateStr === todayStr) {
       label = `Today (${formatDateReadable(dateStr)})`;
       badgeText = 'Today';
     } else if (dateStr === yestStr) {
       label = `Yesterday (${formatDateReadable(dateStr)})`;
       badgeText = 'Yesterday';
+    } else if (dateStr === '2026-11-05') {
+      label = 'Nov 05, 2026 (Dataset)';
+      badgeText = 'Dataset';
     }
 
     if (dateDisplay) dateDisplay.textContent = label;
@@ -5019,8 +5027,8 @@ function setupIncentivePlanTab() {
     });
   }
 
-  // Initial render of the single-day calendar
-  setIncEvaluationDate(hiddenDateInp ? (hiddenDateInp.value || '2026-11-05') : '2026-11-05');
+  // Initial render of the single-day calendar with today as default
+  setIncEvaluationDate(todayDateStr);
 
   // CSV File Uploads
   function wireCsvUpload(buttonId, fileInputId, textareaId, countBadgeId, type) {
