@@ -1130,11 +1130,11 @@
               <h3 class="inc-card-title">Experiment Group vs Control Group Performance Comparison</h3>
               <p class="inc-card-desc">Comparing rides inside the incentive zone vs across the whole city (customer_id = 2, DELIVERED)</p>
             </div>
-            <div style="display:flex;align-items:center;gap:8px">
+            <div style="display:flex;align-items:center;gap:10px">
               <span id="incDbSourceBadge" class="inc-live-badge">⚡ Live DB Query (Uncached)</span>
-              <button type="button" id="btnMatrixRefreshIncentive" class="btn-inc-secondary" style="padding:4px 9px;font-size:11.5px" title="Get data again from DB without cache and re-calculate">
+              <button type="button" id="btnMatrixRefreshIncentive" class="btn-inc-secondary" style="padding:4px 11px;font-size:12px;font-weight:700" title="Get fresh data from ClickHouse DB without any cache and re-calculate" onclick="if(typeof runIncentivePlanEvaluation==='function') runIncentivePlanEvaluation(true);">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-                Refresh Data
+                <span>Refresh Data</span>
               </button>
             </div>
           </div>
@@ -1752,6 +1752,6 @@
   window.MAP_API_KEY = "{{ map_api_key }}";
   window.CARTO_TILE_URL = "{{ carto_tile_url }}";
 </script>
-<script src="/static/js/app.js?v=2.6.0"></script>
+<script src="/static/js/app.js?v=2.7.0"></script>
 </body>
 </html>

@@ -5183,7 +5183,32 @@ async function runIncentivePlanEvaluation(isRefresh = false) {
   if (btnRun) btnRun.disabled = true;
   if (btnRefresh) btnRefresh.disabled = true;
   if (btnHeaderRefresh) btnHeaderRefresh.disabled = true;
-  if (btnMatrixRefresh) btnMatrixRefresh.disabled = true;
+
+  const sourceBadge = document.getElementById('incDbSourceBadge');
+  const matrixTableWrap = document.querySelector('.inc-table-responsive');
+
+  if (btnMatrixRefresh) {
+    btnMatrixRefresh.disabled = true;
+    if (isRefresh) {
+      btnMatrixRefresh.innerHTML = `
+        <svg class="days-circle-spin" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="2" x2="12" y2="6"></line><line x1="12" y1="18" x2="12" y2="22"></line><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line><line x1="2" y1="12" x2="6" y2="12"></line><line x1="18" y1="12" x2="22" y2="12"></line><line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line><line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line></svg>
+        <span>Querying DB...</span>
+      `;
+    }
+  }
+
+  if (isRefresh) {
+    if (sourceBadge) {
+      sourceBadge.innerHTML = `<span class="days-circle-spin" style="display:inline-block;width:10px;height:10px;margin-right:4px"></span> Querying ClickHouse live without cache...`;
+      sourceBadge.style.background = '#fef3c7';
+      sourceBadge.style.color = '#92400e';
+      sourceBadge.style.borderColor = '#fde68a';
+    }
+    if (matrixTableWrap) {
+      matrixTableWrap.style.opacity = '0.5';
+      matrixTableWrap.style.transition = 'opacity 0.2s';
+    }
+  }
 
   try {
     const res = await fetch(`/api/incentive-plan/evaluate?_ts=${Date.now()}`, {
@@ -5232,12 +5257,26 @@ async function runIncentivePlanEvaluation(isRefresh = false) {
     const nowTime = new Date().toLocaleTimeString();
     if (refreshBadge) {
       refreshBadge.style.display = 'inline-flex';
-      refreshBadge.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> Refreshed from DB at ${nowTime}`;
+      refreshBadge.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> Refreshed live from DB at ${nowTime}`;
     }
 
-    const sourceBadge = document.getElementById('incDbSourceBadge');
-    if (sourceBadge && data.data_source) {
-      sourceBadge.textContent = `⚡ ${data.data_source}`;
+    if (sourceBadge) {
+      const srcText = data.data_source || 'ClickHouse Live Uncached';
+      sourceBadge.innerHTML = `⚡ ${srcText} • <b style="color:${isRefresh ? '#15803d' : '#0369a1'}">Refreshed ${nowTime}</b>`;
+      sourceBadge.style.background = isRefresh ? '#dcfce7' : '#e0f2fe';
+      sourceBadge.style.color = isRefresh ? '#15803d' : '#0369a1';
+      sourceBadge.style.borderColor = isRefresh ? '#86efac' : '#bae6fd';
+      if (isRefresh) {
+        setTimeout(() => {
+          sourceBadge.style.background = '#e0f2fe';
+          sourceBadge.style.color = '#0369a1';
+          sourceBadge.style.borderColor = '#bae6fd';
+        }, 5000);
+      }
+    }
+
+    if (isRefresh) {
+      showIncentiveToast(`Data queried live from ClickHouse without cache & re-calculated at ${nowTime}`, 'success');
     }
   } catch (e) {
     alert('Failed to evaluate incentive plan: ' + e.message);
@@ -5246,8 +5285,37 @@ async function runIncentivePlanEvaluation(isRefresh = false) {
     if (btnRun) btnRun.disabled = false;
     if (btnRefresh) btnRefresh.disabled = false;
     if (btnHeaderRefresh) btnHeaderRefresh.disabled = false;
-    if (btnMatrixRefresh) btnMatrixRefresh.disabled = false;
+    if (btnMatrixRefresh) {
+      btnMatrixRefresh.disabled = false;
+      btnMatrixRefresh.innerHTML = `
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+        <span>Refresh Data</span>
+      `;
+    }
+    if (matrixTableWrap) {
+      matrixTableWrap.style.opacity = '1';
+    }
   }
+}
+
+function showIncentiveToast(message, type = 'success') {
+  let toast = document.getElementById('incToastNotification');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'incToastNotification';
+    document.body.appendChild(toast);
+  }
+  toast.className = `inc-toast-notify ${type} show`;
+  toast.innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+      <span>${message}</span>
+    </div>
+  `;
+  clearTimeout(toast._timer);
+  toast._timer = setTimeout(() => {
+    toast.classList.remove('show');
+  }, 4500);
 }
 
 function initIncentivePlanMap() {
