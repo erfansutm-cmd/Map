@@ -86,6 +86,10 @@ def compute_biker_boundary_rides(
     if len(valid) == 0:
         return empty_df
 
+    # Strictly enforce distinct order_id
+    if "order_id" in valid.columns:
+        valid = valid.drop_duplicates(subset=["order_id"]).copy()
+
     # Ensure biker_id is clean string or integer
     valid["biker_clean"] = valid[biker_col].astype(str).str.strip()
     valid = valid[valid["biker_clean"] != ""]

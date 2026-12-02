@@ -125,6 +125,10 @@ def evaluate_incentive_plan(
     if cust_col is not None:
         valid = valid[valid[cust_col].astype(str).str.strip() == "2"]
 
+    # Strictly enforce distinct order_id
+    if "order_id" in valid.columns:
+        valid = valid.drop_duplicates(subset=["order_id"]).copy()
+
     valid["biker_str"] = valid[biker_col].astype(str).str.strip()
     valid = valid[valid["biker_str"] != ""]
 

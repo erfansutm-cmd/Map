@@ -195,6 +195,8 @@ def generate_fallback_orders(
         "create_to_accept_contractual", "created_date", "created_at",
         "final_biker_fare", "incentive"
     ])
+    if "order_id" in full_df.columns:
+        full_df = full_df.drop_duplicates(subset=["order_id"]).copy()
 
     cached_count = len(all_dates) - len(missing_dates)
     if force_refresh:

@@ -192,6 +192,37 @@ class TestIncentivePlanEvaluation(unittest.TestCase):
         self.assertEqual(res_csv.status_code, 200)
         self.assertIn("ZONE INCENTIVE PLAN EVALUATION", res_csv.text)
 
+    def test_distinct_order_id_enforcement(self):
+        """Verify duplicate order_ids are strictly deduplicated for distinct order counts."""
+        hex_zone = ["882c1664cbfffff"]
+        exp_bikers = ["101"]
+
+        # DataFrame containing duplicate row for order O1
+        df_duplicates = pd.DataFrame({
+            "order_id": ["O1", "O1", "O2"],
+            "customer_id": [2, 2, 2],
+            "status": ["DELIVERED", "DELIVERED", "DELIVERED"],
+            "biker_id": ["101", "101", "101"],
+            "source_latitude": [35.8767, 35.8767, 35.8767],
+            "source_longitude": [43.8175, 43.8175, 43.8175],
+            "final_biker_fare": [50000, 50000, 45000],
+            "incentive": [5000, 5000, 2000],
+            "create_to_accept_contractual": [10.0, 10.0, 12.0],
+        })
+
+        results = evaluate_incentive_plan(
+            df=df_duplicates,
+            target_hexes=hex_zone,
+            experiment_biker_ids=exp_bikers,
+            city="isfahan",
+            date="2026-11-10",
+        )
+
+        # 3 rows in df, but only 2 distinct order_ids (O1, O2)
+        self.assertEqual(results["total_city_orders"], 2)
+        self.assertEqual(results["total_zone_orders"], 2)
+        self.assertEqual(results["summary"]["experiment"]["zone_rides"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -407,6 +407,8 @@ LIMIT 1 BY order_id
     ]
     if day_frames:
         target_full_df = pd.concat(day_frames, ignore_index=True)
+        if "order_id" in target_full_df.columns:
+            target_full_df = target_full_df.drop_duplicates(subset=["order_id"]).copy()
     else:
         target_full_df = pd.DataFrame(columns=[
             "order_id", "vendor_id", "biker_id", "customer_id", "source_latitude", "source_longitude",
@@ -503,5 +505,8 @@ def parse_csv_orders(csv_bytes: bytes) -> pd.DataFrame:
 
     df["final_biker_fare"] = pd.to_numeric(df["final_biker_fare"], errors="coerce").fillna(0.0)
     df["incentive"] = pd.to_numeric(df["incentive"], errors="coerce").fillna(0.0)
+
+    if "order_id" in df.columns:
+        df = df.drop_duplicates(subset=["order_id"]).copy()
 
     return df
