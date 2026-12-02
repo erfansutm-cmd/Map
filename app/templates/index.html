@@ -1045,27 +1045,68 @@
         <div class="inc-card inc-map-card" id="incPlanMapCard">
           <div class="inc-card-header" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:12px 18px;border-bottom:1px solid #e2e8f0;background:#f8fafc;">
             <div>
-              <h3 class="inc-card-title" style="margin:0 0 2px 0;display:flex;align-items:center;gap:8px">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon><line x1="8" y1="2" x2="8" y2="18"></line><line x1="16" y1="6" x2="16" y2="22"></line></svg>
-                Incentive Zone Target Hexagons &amp; Activity Map
-              </h3>
-              <p class="inc-card-desc" style="margin:0;font-size:11.5px">
-                Target incentive hexagons color-coded by ride density with outer perimeter boundary. Click any cell to view rides breakdown.
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <h3 class="inc-card-title" style="margin:0;display:flex;align-items:center;gap:8px">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon><line x1="8" y1="2" x2="8" y2="18"></line><line x1="16" y1="6" x2="16" y2="22"></line></svg>
+                  Incentive Zone Target Hexagons &amp; Activity Map
+                </h3>
+                <span id="incMapResBadge" class="inc-res-pill" title="H3 Resolution of target hexagons">Res 8</span>
+              </div>
+              <p class="inc-card-desc" style="margin:4px 0 0 0;font-size:11.5px">
+                Color-coded by ride density across experiment &amp; control biker groups. Click or hover any cell to view ride breakdown.
               </p>
             </div>
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              <div class="inc-map-legend" style="display:flex;align-items:center;gap:10px;font-size:11.5px;font-weight:600;background:#ffffff;padding:5px 12px;border-radius:6px;border:1px solid #cbd5e1;">
-                <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:#ef4444;display:inline-block"></span> High (&gt;50)</span>
-                <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:#f59e0b;display:inline-block"></span> Medium (15-50)</span>
-                <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:#3b82f6;display:inline-block"></span> Low (&lt;15)</span>
-                <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:#94a3b8;display:inline-block"></span> Zero</span>
+              <!-- View Mode Segmented Switcher (Total, Experiment, Control, Exp Dominance / %) -->
+              <div class="inc-map-view-switcher" id="incMapViewSwitcher" role="group" aria-label="Map Ride View Mode">
+                <button type="button" class="inc-map-view-btn active" data-mode="total" id="btnIncMapModeTotal" title="Show all delivered rides in target zone">
+                  <span>Total Rides</span>
+                </button>
+                <button type="button" class="inc-map-view-btn" data-mode="experiment" id="btnIncMapModeExp" title="Show rides completed by Experiment group bikers">
+                  <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#2563eb;margin-right:2px;"></span>
+                  <span>Experiment Group</span>
+                </button>
+                <button type="button" class="inc-map-view-btn" data-mode="control" id="btnIncMapModeCtrl" title="Show rides completed by Control group bikers">
+                  <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#475569;margin-right:2px;"></span>
+                  <span>Control Group</span>
+                </button>
+                <button type="button" class="inc-map-view-btn" data-mode="dominance" id="btnIncMapModeDom" title="Compare Experiment share vs Control dominance">
+                  <span>Exp Share %</span>
+                </button>
               </div>
+
+              <!-- Resolution Filter Dropdown (shown if multiple resolutions present) -->
+              <select id="selectIncMapResFilter" class="form-input" style="display:none;padding:4px 8px;font-size:11.5px;height:28px;width:auto;" title="Filter map by hexagon resolution">
+                <option value="all">All Resolutions</option>
+              </select>
+
+              <!-- Cell Labels Toggle -->
+              <label class="inc-map-label-toggle" title="Show ride count labels inside hexagon cells on map">
+                <input type="checkbox" id="checkIncMapLabels" checked>
+                <span>Labels</span>
+              </label>
+
+              <!-- Center Zone Button -->
               <button type="button" id="btnIncMapFitBounds" class="btn-inc-secondary" style="padding:5px 10px;font-size:12px;display:inline-flex;align-items:center;gap:5px" title="Center on target zone">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 14 14"></polyline></svg>
                 Center Zone
               </button>
             </div>
           </div>
+
+          <!-- Dynamic Legend Sub-bar -->
+          <div class="inc-map-subbar" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:6px 18px;background:#ffffff;border-bottom:1px solid #e2e8f0;font-size:11.5px;">
+            <div id="incMapActiveModeTitle" style="font-weight:700;color:#0f172a;display:flex;align-items:center;gap:6px;">
+              <span id="incMapModeIcon">📊</span>
+              <span id="incMapModeLabel">Total Delivered Rides</span>
+              <span id="incMapModeSubLabel" style="font-weight:400;color:#64748b;font-size:11px;">(All riders in target incentive hexagons)</span>
+            </div>
+            
+            <div id="incMapLegend" class="inc-map-legend" style="display:flex;align-items:center;gap:12px;font-size:11.5px;font-weight:600;">
+              <!-- Dynamically populated legend items based on selected mode -->
+            </div>
+          </div>
+
           <div id="incPlanMap" style="width:100%;height:380px;background:#0b1120;position:relative;"></div>
         </div>
 
@@ -1773,6 +1814,6 @@
   window.MAP_API_KEY = "{{ map_api_key }}";
   window.CARTO_TILE_URL = "{{ carto_tile_url }}";
 </script>
-<script src="/static/js/app.js?v=2.9.0"></script>
+<script src="/static/js/app.js?v=3.0.0"></script>
 </body>
 </html>

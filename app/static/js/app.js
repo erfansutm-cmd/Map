@@ -4781,9 +4781,13 @@ function showLoading(show, message = 'Loading...') {
 // ==========================================================================
 let currentIncentiveData = null;
 let currentHexFilter = 'all';
+let currentIncMapMode = 'total'; // 'total' | 'experiment' | 'control' | 'dominance'
+let currentIncMapResFilter = 'all'; // 'all' | '8' | '7' etc.
+let showIncMapLabels = true;
 let incPlanMap = null;
 let incPlanHexLayer = null;
 let incPlanBorderLayer = null;
+let incPlanLabelLayer = null;
 
 // Global Tab Switching function
 let switchMainTab = function(tabName) {};
@@ -5373,11 +5377,48 @@ function initIncentivePlanMap() {
 
   incPlanHexLayer = L.layerGroup().addTo(incPlanMap);
   incPlanBorderLayer = L.layerGroup().addTo(incPlanMap);
+  incPlanLabelLayer = L.layerGroup().addTo(incPlanMap);
 
   const btnFit = document.getElementById('btnIncMapFitBounds');
   if (btnFit) {
     btnFit.addEventListener('click', () => {
       fitIncentiveMapBounds();
+    });
+  }
+
+  // View Mode Segmented Switcher buttons (Total, Experiment, Control, Exp Share %)
+  const modeBtns = document.querySelectorAll('.inc-map-view-btn');
+  modeBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.mode;
+      if (!mode || mode === currentIncMapMode) return;
+      currentIncMapMode = mode;
+      modeBtns.forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+      if (currentIncentiveData) {
+        renderIncentiveMap(currentIncentiveData, currentHexFilter, currentIncMapMode, currentIncMapResFilter);
+      }
+    });
+  });
+
+  // Cell Labels Toggle Checkbox
+  const checkLabels = document.getElementById('checkIncMapLabels');
+  if (checkLabels) {
+    checkLabels.addEventListener('change', (e) => {
+      showIncMapLabels = e.target.checked;
+      if (currentIncentiveData) {
+        renderIncentiveMap(currentIncentiveData, currentHexFilter, currentIncMapMode, currentIncMapResFilter);
+      }
+    });
+  }
+
+  // Resolution Filter Dropdown
+  const selectRes = document.getElementById('selectIncMapResFilter');
+  if (selectRes) {
+    selectRes.addEventListener('change', (e) => {
+      currentIncMapResFilter = e.target.value;
+      if (currentIncentiveData) {
+        renderIncentiveMap(currentIncentiveData, currentHexFilter, currentIncMapMode, currentIncMapResFilter);
+      }
     });
   }
 }
@@ -5400,24 +5441,117 @@ function fitIncentiveMapBounds() {
   }
 }
 
-function renderIncentiveMap(data, tierFilter = 'all') {
+function renderIncentiveMap(data, tierFilter = 'all', mode = currentIncMapMode, resFilter = currentIncMapResFilter) {
   initIncentivePlanMap();
   if (!incPlanMap || !data || !data.hexagons) return;
 
   incPlanHexLayer.clearLayers();
   incPlanBorderLayer.clearLayers();
+  if (incPlanLabelLayer) incPlanLabelLayer.clearLayers();
 
   const hexes = data.hexagons;
   const allCoords = [];
   const targetHexItems = [];
 
-  const tierColors = {
-    high: '#ef4444',
-    medium: '#f59e0b',
-    low: '#3b82f6',
-    zero: '#94a3b8'
-  };
+  // Detect unique resolutions in target hexagons
+  const resSet = new Set();
+  hexes.forEach(h => {
+    const r = h.resolution != null ? h.resolution : (h.hex_id && typeof h3 !== 'undefined' && h3.get_resolution ? h3.get_resolution(h.hex_id) : 8);
+    if (r != null) resSet.add(r);
+  });
+  const resArray = Array.from(resSet).sort((a, b) => a - b);
 
+  // Update Resolution Badge in Card Header
+  const resBadge = document.getElementById('incMapResBadge');
+  if (resBadge) {
+    if (resArray.length === 1) {
+      resBadge.textContent = `Res ${resArray[0]} (${hexes.length} cells)`;
+      resBadge.title = `All ${hexes.length} target incentive hexagons are at H3 Resolution ${resArray[0]}`;
+    } else if (resArray.length > 1) {
+      resBadge.textContent = `Res ${resArray.join(', ')} (${hexes.length} cells)`;
+      resBadge.title = `Target hexagons contain resolutions: ${resArray.map(r => 'Res ' + r).join(', ')}`;
+    } else {
+      resBadge.textContent = `Res 8 (${hexes.length} cells)`;
+    }
+  }
+
+  // Update or populate Resolution Filter Dropdown if mixed resolutions exist
+  const selectRes = document.getElementById('selectIncMapResFilter');
+  if (selectRes) {
+    if (resArray.length > 1) {
+      const prevVal = selectRes.value || 'all';
+      selectRes.innerHTML = `<option value="all">All Resolutions (${hexes.length})</option>` +
+        resArray.map(r => {
+          const cnt = hexes.filter(h => {
+            const hRes = h.resolution != null ? h.resolution : (h.hex_id && typeof h3 !== 'undefined' ? h3.get_resolution(h.hex_id) : 8);
+            return String(hRes) === String(r);
+          }).length;
+          return `<option value="${r}">Res ${r} (${cnt})</option>`;
+        }).join('');
+      selectRes.value = resArray.map(String).includes(prevVal) ? prevVal : 'all';
+      selectRes.style.display = 'inline-block';
+    } else {
+      selectRes.style.display = 'none';
+    }
+  }
+
+  // Update Dynamic Map Header Titles & Legend based on Active Mode
+  const elTitleIcon = document.getElementById('incMapModeIcon');
+  const elTitleLabel = document.getElementById('incMapModeLabel');
+  const elTitleSub = document.getElementById('incMapModeSubLabel');
+  const elLegend = document.getElementById('incMapLegend');
+
+  if (mode === 'experiment') {
+    if (elTitleIcon) elTitleIcon.textContent = '🔵';
+    if (elTitleLabel) elTitleLabel.textContent = 'Experiment Group Rides';
+    if (elTitleSub) elTitleSub.textContent = `(Deliveries by Experiment Group bikers inside target zone)`;
+    if (elLegend) {
+      elLegend.innerHTML = `
+        <span class="inc-map-legend-item"><span class="inc-map-legend-swatch" style="background:#1e40af"></span> High Exp (&gt;20)</span>
+        <span class="inc-map-legend-item"><span class="inc-map-legend-swatch" style="background:#3b82f6"></span> Med Exp (5-20)</span>
+        <span class="inc-map-legend-item"><span class="inc-map-legend-swatch" style="background:#93c5fd"></span> Low Exp (1-4)</span>
+        <span class="inc-map-legend-item"><span class="inc-map-legend-swatch" style="background:#cbd5e1"></span> Zero Exp (0)</span>
+      `;
+    }
+  } else if (mode === 'control') {
+    if (elTitleIcon) elTitleIcon.textContent = '⚪';
+    if (elTitleLabel) elTitleLabel.textContent = 'Control Group Rides';
+    if (elTitleSub) elTitleSub.textContent = `(Deliveries by Control Group bikers inside target zone)`;
+    if (elLegend) {
+      elLegend.innerHTML = `
+        <span class="inc-map-legend-item"><span class="inc-map-legend-swatch" style="background:#1e293b"></span> High Ctrl (&gt;20)</span>
+        <span class="inc-map-legend-item"><span class="inc-map-legend-swatch" style="background:#64748b"></span> Med Ctrl (5-20)</span>
+        <span class="inc-map-legend-item"><span class="inc-map-legend-swatch" style="background:#cbd5e1"></span> Low Ctrl (1-4)</span>
+        <span class="inc-map-legend-item"><span class="inc-map-legend-swatch" style="background:#94a3b8"></span> Zero Ctrl (0)</span>
+      `;
+    }
+  } else if (mode === 'dominance') {
+    if (elTitleIcon) elTitleIcon.textContent = '⚡';
+    if (elTitleLabel) elTitleLabel.textContent = 'Experiment Share % / Dominance';
+    if (elTitleSub) elTitleSub.textContent = `(Experiment rides share of total zone rides per hexagon)`;
+    if (elLegend) {
+      elLegend.innerHTML = `
+        <span class="inc-map-legend-item"><span class="inc-map-legend-swatch" style="background:#16a34a"></span> Exp Dominant (&ge;60%)</span>
+        <span class="inc-map-legend-item"><span class="inc-map-legend-swatch" style="background:#f59e0b"></span> Balanced (40-59%)</span>
+        <span class="inc-map-legend-item"><span class="inc-map-legend-swatch" style="background:#dc2626"></span> Ctrl Dominant (&lt;40%)</span>
+        <span class="inc-map-legend-item"><span class="inc-map-legend-swatch" style="background:#94a3b8"></span> Zero Rides</span>
+      `;
+    }
+  } else { // default 'total'
+    if (elTitleIcon) elTitleIcon.textContent = '📊';
+    if (elTitleLabel) elTitleLabel.textContent = 'Total Delivered Rides';
+    if (elTitleSub) elTitleSub.textContent = `(All riders in target incentive hexagons)`;
+    if (elLegend) {
+      elLegend.innerHTML = `
+        <span class="inc-map-legend-item"><span class="inc-map-legend-swatch" style="background:#ef4444"></span> High (&gt;50)</span>
+        <span class="inc-map-legend-item"><span class="inc-map-legend-swatch" style="background:#f59e0b"></span> Medium (15-50)</span>
+        <span class="inc-map-legend-item"><span class="inc-map-legend-swatch" style="background:#3b82f6"></span> Low (&lt;15)</span>
+        <span class="inc-map-legend-item"><span class="inc-map-legend-swatch" style="background:#94a3b8"></span> Zero (0)</span>
+      `;
+    }
+  }
+
+  // Draw Hexagons and Labels
   hexes.forEach(h => {
     const coords = (h.ring && h.ring.length >= 3) ? h.ring : ((h.boundary && h.boundary.length >= 3) ? h.boundary : null);
     if (!coords) return;
@@ -5425,38 +5559,140 @@ function renderIncentiveMap(data, tierFilter = 'all') {
     targetHexItems.push({ h: h });
     coords.forEach(pt => allCoords.push(pt));
 
-    const tier = h.activity_tier || (h.total_rides >= 50 ? 'high' : (h.total_rides >= 15 ? 'medium' : (h.total_rides > 0 ? 'low' : 'zero')));
-    const isFiltered = (tierFilter !== 'all' && tier !== tierFilter);
-    const fillColor = tierColors[tier] || tierColors.zero;
+    const totR = h.total_rides || 0;
+    const expR = h.experiment_rides || 0;
+    const ctrlR = h.control_rides || 0;
+    const otherR = h.other_rides || Math.max(0, totR - expR - ctrlR);
+    const expShare = h.experiment_share_pct != null ? h.experiment_share_pct : (totR > 0 ? Math.round((expR / totR) * 1000) / 10 : 0);
+    const res = h.resolution != null ? h.resolution : (h.hex_id && typeof h3 !== 'undefined' ? h3.get_resolution(h.hex_id) : 8);
+
+    // Compute Color and Tier according to active mode
+    let fillColor = '#94a3b8';
+    let cellLabelVal = `${totR}`;
+    let modeTierBadge = 'Zero';
+    let modeTierColor = '#94a3b8';
+
+    if (mode === 'experiment') {
+      cellLabelVal = `${expR}`;
+      if (expR >= 20) {
+        fillColor = '#1e40af';
+        modeTierBadge = 'High Exp (>20)';
+        modeTierColor = '#1e40af';
+      } else if (expR >= 5) {
+        fillColor = '#3b82f6';
+        modeTierBadge = 'Med Exp (5-20)';
+        modeTierColor = '#3b82f6';
+      } else if (expR > 0) {
+        fillColor = '#93c5fd';
+        modeTierBadge = 'Low Exp (1-4)';
+        modeTierColor = '#2563eb';
+      } else {
+        fillColor = '#cbd5e1';
+        modeTierBadge = 'Zero Exp (0)';
+        modeTierColor = '#64748b';
+      }
+    } else if (mode === 'control') {
+      cellLabelVal = `${ctrlR}`;
+      if (ctrlR >= 20) {
+        fillColor = '#1e293b';
+        modeTierBadge = 'High Ctrl (>20)';
+        modeTierColor = '#1e293b';
+      } else if (ctrlR >= 5) {
+        fillColor = '#64748b';
+        modeTierBadge = 'Med Ctrl (5-20)';
+        modeTierColor = '#64748b';
+      } else if (ctrlR > 0) {
+        fillColor = '#cbd5e1';
+        modeTierBadge = 'Low Ctrl (1-4)';
+        modeTierColor = '#475569';
+      } else {
+        fillColor = '#94a3b8';
+        modeTierBadge = 'Zero Ctrl (0)';
+        modeTierColor = '#64748b';
+      }
+    } else if (mode === 'dominance') {
+      cellLabelVal = totR > 0 ? `${Math.round(expShare)}%` : '0%';
+      if (totR === 0) {
+        fillColor = '#94a3b8';
+        modeTierBadge = 'Zero Rides';
+        modeTierColor = '#94a3b8';
+      } else if (expShare >= 60) {
+        fillColor = '#16a34a';
+        modeTierBadge = `Exp Dominant (${expShare}%)`;
+        modeTierColor = '#16a34a';
+      } else if (expShare >= 40) {
+        fillColor = '#f59e0b';
+        modeTierBadge = `Balanced (${expShare}%)`;
+        modeTierColor = '#d97706';
+      } else {
+        fillColor = '#dc2626';
+        modeTierBadge = `Ctrl Dominant (${expShare}%)`;
+        modeTierColor = '#dc2626';
+      }
+    } else { // default 'total'
+      cellLabelVal = `${totR}`;
+      if (totR >= 50) {
+        fillColor = '#ef4444';
+        modeTierBadge = 'High (>50)';
+        modeTierColor = '#ef4444';
+      } else if (totR >= 15) {
+        fillColor = '#f59e0b';
+        modeTierBadge = 'Medium (15-50)';
+        modeTierColor = '#f59e0b';
+      } else if (totR > 0) {
+        fillColor = '#3b82f6';
+        modeTierBadge = 'Low (<15)';
+        modeTierColor = '#3b82f6';
+      } else {
+        fillColor = '#94a3b8';
+        modeTierBadge = 'Zero (0)';
+        modeTierColor = '#94a3b8';
+      }
+    }
+
+    const isTierFiltered = (tierFilter !== 'all' && h.activity_tier !== tierFilter);
+    const isResFiltered = (resFilter !== 'all' && String(res) !== String(resFilter));
+    const isDimmed = isTierFiltered || isResFiltered;
 
     const poly = L.polygon(coords, {
       stroke: true,
       color: '#ffffff',
       weight: 1.2,
       fillColor: fillColor,
-      fillOpacity: isFiltered ? 0.08 : 0.55,
-      opacity: isFiltered ? 0.2 : 0.9,
+      fillOpacity: isDimmed ? 0.08 : 0.65,
+      opacity: isDimmed ? 0.2 : 0.95,
     });
 
-    const expShare = h.experiment_share_pct != null ? h.experiment_share_pct : 0;
     const tooltipContent = `
-      <div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;font-size:12px;line-height:1.5;min-width:170px">
-        <div style="font-family:monospace;font-weight:700;color:#0f172a;font-size:12.5px;margin-bottom:4px">${h.hex_id}</div>
-        <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:2px">
-          <span style="color:#64748b">Total Zone Rides:</span>
-          <strong style="color:#0f172a">${(h.total_rides || 0).toLocaleString()}</strong>
+      <div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;font-size:12px;line-height:1.5;min-width:185px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:8px">
+          <span style="font-family:monospace;font-weight:700;color:#0f172a;font-size:12.5px">${h.hex_id}</span>
+          <span class="inc-res-pill" style="font-size:10px;padding:1px 6px">Res ${res}</span>
         </div>
-        <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:2px">
-          <span style="color:#2563eb">Experiment Rides:</span>
-          <strong style="color:#2563eb">${(h.experiment_rides || 0).toLocaleString()} (${expShare}%)</strong>
+        
+        <div style="background:${mode === 'total' ? '#f1f5f9' : 'transparent'};padding:2px 4px;border-radius:4px;display:flex;justify-content:space-between;gap:8px;margin-bottom:2px">
+          <span style="color:#475569;font-weight:${mode === 'total' ? '700' : '500'}">Total Zone Rides:</span>
+          <strong style="color:#0f172a">${totR.toLocaleString()}</strong>
         </div>
-        <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:4px">
-          <span style="color:#64748b">Control Rides:</span>
-          <strong style="color:#475569">${(h.control_rides || 0).toLocaleString()}</strong>
+        
+        <div style="background:${mode === 'experiment' ? '#eff6ff' : 'transparent'};padding:2px 4px;border-radius:4px;display:flex;justify-content:space-between;gap:8px;margin-bottom:2px">
+          <span style="color:#1d4ed8;font-weight:${mode === 'experiment' ? '700' : '500'}">🔵 Experiment Rides:</span>
+          <strong style="color:#1d4ed8">${expR.toLocaleString()} (${expShare}%)</strong>
         </div>
-        <div style="margin-top:4px;padding-top:4px;border-top:1px solid #f1f5f9;display:flex;justify-content:space-between;align-items:center">
-          <span class="tier-badge ${tier}">${h.activity_label || tier.toUpperCase()}</span>
-          <span style="font-size:11px;color:#94a3b8">Res ${h.resolution || 8}</span>
+        
+        <div style="background:${mode === 'control' ? '#f8fafc' : 'transparent'};padding:2px 4px;border-radius:4px;display:flex;justify-content:space-between;gap:8px;margin-bottom:2px">
+          <span style="color:#334155;font-weight:${mode === 'control' ? '700' : '500'}">⚪ Control Rides:</span>
+          <strong style="color:#334155">${ctrlR.toLocaleString()}</strong>
+        </div>
+        
+        <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:4px;padding:2px 4px;">
+          <span style="color:#64748b">Other Bikers Rides:</span>
+          <span style="color:#64748b">${otherR.toLocaleString()}</span>
+        </div>
+        
+        <div style="margin-top:4px;padding-top:4px;border-top:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center">
+          <span class="tier-badge" style="background:#f8fafc;color:${modeTierColor};border:1px solid #cbd5e1;font-size:10px">${modeTierBadge}</span>
+          <span style="font-size:11px;font-weight:700;color:#2563eb">${expShare}% Exp</span>
         </div>
       </div>
     `;
@@ -5467,7 +5703,40 @@ function renderIncentiveMap(data, tierFilter = 'all') {
       className: 'inc-map-tooltip'
     });
 
+    // Scroll to & highlight corresponding table row on click
+    poly.on('click', () => {
+      const row = document.getElementById(`incHexRow_${h.hex_id}`);
+      if (row) {
+        row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        row.style.background = '#fef08a';
+        row.style.transition = 'background 0.3s ease';
+        setTimeout(() => {
+          row.style.background = '';
+        }, 2200);
+      }
+    });
+
     poly.addTo(incPlanHexLayer);
+
+    // Draw centered cell text label (value + resolution)
+    if (showIncMapLabels && !isDimmed && incPlanLabelLayer) {
+      const centerPt = (h.center && h.center[0] && h.center[1]) ? h.center : coords[0];
+      if (centerPt) {
+        const labelMarker = L.marker(centerPt, {
+          icon: L.divIcon({
+            className: 'inc-map-cell-label',
+            html: `
+              <span class="main-val">${cellLabelVal}</span>
+              <span class="sub-res">R${res}</span>
+            `,
+            iconSize: [44, 24],
+            iconAnchor: [22, 12],
+          }),
+          interactive: false,
+        });
+        labelMarker.addTo(incPlanLabelLayer);
+      }
+    }
   });
 
   // Dissolve and draw outer perimeter boundary using computeOuterBoundaries
@@ -5680,7 +5949,7 @@ function renderIncentiveHexagonsTable(tierFilter = 'all') {
   }
 
   tbody.innerHTML = filtered.map((h, i) => `
-    <tr>
+    <tr id="incHexRow_${h.hex_id}">
       <td style="color:#94a3b8;font-weight:600">${i + 1}</td>
       <td style="font-family:monospace;font-weight:700;color:#0f172a">${h.hex_id}</td>
       <td>Res ${h.resolution || '8'}</td>

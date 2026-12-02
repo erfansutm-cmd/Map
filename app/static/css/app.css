@@ -4489,6 +4489,140 @@ body.map-only-mode .btn-exit-map-only {
   margin-top: 18px;
 }
 
+/* Incentive Zone Map View Controls & Segmented Switcher */
+.inc-map-view-switcher {
+  display: inline-flex;
+  align-items: center;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.inc-map-view-btn {
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 5px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: all 0.15s ease;
+  line-height: 1.2;
+}
+
+.inc-map-view-btn:hover {
+  color: #0f172a;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.inc-map-view-btn.active {
+  background: #ffffff;
+  color: #0f172a;
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.inc-map-view-btn[data-mode="experiment"].active {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.inc-map-view-btn[data-mode="control"].active {
+  background: #334155;
+  color: #ffffff;
+}
+
+.inc-map-view-btn[data-mode="dominance"].active {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.inc-res-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+}
+
+.inc-map-label-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+  user-select: none;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  padding: 4px 8px;
+  border-radius: 6px;
+  transition: all 0.15s ease;
+}
+
+.inc-map-label-toggle:hover {
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+.inc-map-label-toggle input {
+  margin: 0;
+  cursor: pointer;
+}
+
+.inc-map-cell-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 2px rgba(0, 0, 0, 0.95);
+  line-height: 1.1;
+  text-align: center;
+}
+
+.inc-map-cell-label .main-val {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+}
+
+.inc-map-cell-label .sub-res {
+  font-size: 8.5px;
+  font-weight: 700;
+  opacity: 0.92;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+}
+
+.inc-map-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.inc-map-legend-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
 #incPlanMap {
   width: 100%;
   height: 380px;
