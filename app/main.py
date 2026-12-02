@@ -161,9 +161,9 @@ def generate_fallback_orders(
                 for m in minute_offsets
             ]
 
-            # Realistic final biker fare (32,000 - 85,000 Toman) based on trip distance and surge
+            # Realistic final biker fare (32,000 - 85,000 Rial) based on trip distance and surge
             base_fares = np.round(34000.0 + dist_km * 4200.0 + slowdown * 1100.0, -2)
-            # Incentive in bottleneck/high delay areas (0 - 20,000 Toman)
+            # Incentive in bottleneck/high delay areas (0 - 20,000 Rial)
             incentives = np.round(np.where(slowdown > 5.0, (slowdown - 5.0) * 1400.0, 0.0), -2)
 
             day_df = pd.DataFrame({

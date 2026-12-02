@@ -1953,7 +1953,7 @@ function updateFilterLabels() {
     else titleEl.textContent = 'Min HA Share Filter';
   }
   if (unitEl) {
-    unitEl.textContent = isMean ? 'min' : (isFare ? 'Toman' : '%');
+    unitEl.textContent = isMean ? 'min' : (isFare ? 'Rial' : '%');
   }
   if (minScaleEl) {
     minScaleEl.textContent = isMean ? '0 min' : (isFare ? '0' : (isShare ? '0.0%' : '0%'));
@@ -1979,7 +1979,7 @@ function updateFilterLabels() {
       breachNum.step = isFare ? '1000' : (isShare ? '0.1' : (isMean ? '0.5' : (isHa ? '0.1' : '1')));
       breachNum.title = isHa
         ? 'Type minimum SLA breach percentage (0 to 5%)'
-        : (isMean ? 'Type minimum mean accept duration in minutes' : (isFare ? 'Type minimum average biker fare in Toman' : 'Type minimum citywide HA share percentage'));
+        : (isMean ? 'Type minimum mean accept duration in minutes' : (isFare ? 'Type minimum average biker fare in Rial' : 'Type minimum citywide HA share percentage'));
     }
   }
 
@@ -2152,7 +2152,7 @@ function renderDaysSelector(dailyStats, allDates, selectedDates) {
     const farePart = d.avg_fare ? `<span class="day-pill-sep">&bull;</span><span style="color:#2563eb;font-weight:600">${formatFare(d.avg_fare)}</span>` : '';
     const incPart = (d.avg_incentive && d.avg_incentive > 0) ? `<span style="color:#059669;font-size:9.5px;font-weight:600;margin-left:2px">+${formatFare(d.avg_incentive)}</span>` : '';
     return `
-      <div class="day-pill ${isSelected ? 'active' : ''}" data-date="${d.date}" title="${d.label}: ${d.orders} orders, HA${state.threshold}: ${haPrecise}, Mean Fare: ${formatFareFull(d.avg_fare)} Toman, Incentive: +${formatFareFull(d.avg_incentive)} Toman">
+      <div class="day-pill ${isSelected ? 'active' : ''}" data-date="${d.date}" title="${d.label}: ${d.orders} orders, HA${state.threshold}: ${haPrecise}, Mean Fare: ${formatFareFull(d.avg_fare)} Rial, Incentive: +${formatFareFull(d.avg_incentive)} Rial">
         <div class="day-pill-date">${d.label}</div>
         <div class="day-pill-meta">
           <span class="day-pill-ha" style="color:${breachColor}">HA${state.threshold}: <b>${haPrecise}</b></span>
@@ -2414,12 +2414,12 @@ function createTooltipContent(h) {
   if (isFare) {
     topMetricHtml = `
       <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:3px">
-        <span style="font-size:13.5px;color:#0f172a"><b>Mean Fare: ${formatFareFull(h.avg_fare)} Toman</b></span>
+        <span style="font-size:13.5px;color:#0f172a"><b>Mean Fare: ${formatFareFull(h.avg_fare)} Rial</b></span>
         <span style="font-size:12px;font-weight:600;color:#2563eb">${h.orders.toLocaleString()} orders</span>
       </div>
       <div style="display:flex;justify-content:space-between;margin:2px 0">
         <span style="color:#64748b">Mean Incentive:</span>
-        <span style="color:#059669;font-weight:700">+${formatFareFull(h.avg_incentive || 0)} Toman</span>
+        <span style="color:#059669;font-weight:700">+${formatFareFull(h.avg_incentive || 0)} Rial</span>
       </div>
       <div style="display:flex;justify-content:space-between;margin:2px 0">
         <span style="color:#64748b">Mean Duration:</span>
@@ -3987,8 +3987,8 @@ function generateKmlTwoLayers(hexItems, docTitle) {
     const placemarkName = `${safeHex} — HA30: ${pct.toFixed(1)}% (${orders.toLocaleString()} ord)`;
 
     const fareRow = avgFare > 0 ? `
-    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Biker Fare:</b></td><td style="padding:2px 0;font-weight:700;">${formatFareFull(avgFare)} Toman</td></tr>
-    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Incentive:</b></td><td style="padding:2px 0;color:#059669;font-weight:700;">+${formatFareFull(avgInc)} Toman</td></tr>` : '';
+    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Biker Fare:</b></td><td style="padding:2px 0;font-weight:700;">${formatFareFull(avgFare)} Rial</td></tr>
+    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Incentive:</b></td><td style="padding:2px 0;color:#059669;font-weight:700;">+${formatFareFull(avgInc)} Rial</td></tr>` : '';
 
     const descHtml = `<![CDATA[
 <div style="font-family:sans-serif;font-size:12px;line-height:1.5;">
@@ -4030,8 +4030,8 @@ function generateKmlTwoLayers(hexItems, docTitle) {
   const meanInc = totalOrders > 0 ? (totalInc / totalOrders) : 0;
 
   const fareRowAgg = meanFare > 0 ? `
-    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Biker Fare:</b></td><td style="padding:2px 0;font-weight:700;">${formatFareFull(meanFare)} Toman</td></tr>
-    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Incentive:</b></td><td style="padding:2px 0;color:#059669;font-weight:700;">+${formatFareFull(meanInc)} Toman</td></tr>` : '';
+    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Biker Fare:</b></td><td style="padding:2px 0;font-weight:700;">${formatFareFull(meanFare)} Rial</td></tr>
+    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Incentive:</b></td><td style="padding:2px 0;color:#059669;font-weight:700;">+${formatFareFull(meanInc)} Rial</td></tr>` : '';
 
   const outerDesc = `<![CDATA[
 <div style="font-family:sans-serif;font-size:12px;line-height:1.5;">
@@ -4701,12 +4701,12 @@ function openCityModal() {
   const modalAvgFare = document.getElementById('modalCityAvgFare');
   if (modalAvgFare) {
     const rawFare = kpis.avg_biker_fare !== undefined ? kpis.avg_biker_fare : 0;
-    modalAvgFare.textContent = `${formatFareFull(rawFare)} Toman`;
+    modalAvgFare.textContent = `${formatFareFull(rawFare)} Rial`;
   }
   const modalAvgInc = document.getElementById('modalCityAvgIncentive');
   if (modalAvgInc) {
     const rawInc = kpis.avg_incentive !== undefined ? kpis.avg_incentive : 0;
-    modalAvgInc.textContent = `+${formatFareFull(rawInc)} Toman`;
+    modalAvgInc.textContent = `+${formatFareFull(rawInc)} Rial`;
   }
 
   // Daily Table
@@ -4822,10 +4822,10 @@ function setupIncentivePlanTab() {
       const countEl = document.getElementById('incMapSelectionCount');
       if (countEl) countEl.textContent = mapSelCount;
 
-      // Default date to today if empty
-      const dateInput = document.getElementById('incPlanDate');
-      if (dateInput && !dateInput.value) {
-        dateInput.value = state.endDate || '2026-11-05';
+      // Sync evaluation date from state
+      const targetDate = state.endDate || '2026-11-05';
+      if (typeof setIncEvaluationDate === 'function') {
+        setIncEvaluationDate(targetDate);
       }
 
       setTimeout(() => { if (incPlanMap) incPlanMap.invalidateSize(); }, 60);
@@ -4836,28 +4836,191 @@ function setupIncentivePlanTab() {
   tabBtnHexMap.addEventListener('click', () => switchMainTab('hexmap'));
   tabBtnIncentivePlan.addEventListener('click', () => switchMainTab('incentivePlan'));
 
-  // Quick Date Chips
+  // Single-Day Evaluation Date Visual Calendar State & Logic
+  const incCalState = {
+    selectedDate: '2026-11-05',
+    viewYear: 2026,
+    viewMonth: 10, // 0-indexed (10 = November)
+  };
+
+  const hiddenDateInp = document.getElementById('incPlanDate');
+  const dateDisplay = document.getElementById('incSelectedDateDisplay');
+  const dateBadge = document.getElementById('incSelectedDateBadge');
+  const monthTitle = document.getElementById('incCalMonthTitle');
+  const daysGrid = document.getElementById('incCalDaysGrid');
+  const prevMonthBtn = document.getElementById('btnIncCalPrevMonth');
+  const nextMonthBtn = document.getElementById('btnIncCalNextMonth');
+
   const btnToday = document.getElementById('btnIncDateToday');
   const btnYesterday = document.getElementById('btnIncDateYesterday');
   const btnNov05 = document.getElementById('btnIncDateNov05');
-  const dateInput = document.getElementById('incPlanDate');
 
-  if (btnToday && dateInput) {
-    btnToday.addEventListener('click', () => {
-      dateInput.value = new Date().toISOString().split('T')[0];
+  const calMonthNames = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+  ];
+
+  function setIncEvaluationDate(dateStr) {
+    if (!dateStr) return;
+    incCalState.selectedDate = dateStr;
+    if (hiddenDateInp) hiddenDateInp.value = dateStr;
+
+    // View year and month sync
+    const parts = dateStr.split('-');
+    if (parts.length === 3) {
+      incCalState.viewYear = parseInt(parts[0], 10);
+      incCalState.viewMonth = parseInt(parts[1], 10) - 1;
+    }
+
+    // Format display label
+    const todayStr = new Date().toISOString().split('T')[0];
+    const yestStr = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+
+    let label = formatDateReadable(dateStr);
+    let badgeText = 'Selected';
+
+    if (dateStr === '2026-11-05') {
+      label = 'Nov 05, 2026 (Dataset)';
+      badgeText = 'Dataset';
+    } else if (dateStr === todayStr) {
+      label = `Today (${formatDateReadable(dateStr)})`;
+      badgeText = 'Today';
+    } else if (dateStr === yestStr) {
+      label = `Yesterday (${formatDateReadable(dateStr)})`;
+      badgeText = 'Yesterday';
+    }
+
+    if (dateDisplay) dateDisplay.textContent = label;
+    if (dateBadge) dateBadge.textContent = badgeText;
+
+    // Update preset chip active states
+    if (btnToday) btnToday.classList.toggle('active', dateStr === todayStr);
+    if (btnYesterday) btnYesterday.classList.toggle('active', dateStr === yestStr);
+    if (btnNov05) btnNov05.classList.toggle('active', dateStr === '2026-11-05');
+
+    renderIncCalendarGrid();
+  }
+
+  function renderIncCalendarGrid() {
+    if (!daysGrid || !monthTitle) return;
+
+    monthTitle.textContent = `${calMonthNames[incCalState.viewMonth]} ${incCalState.viewYear}`;
+    daysGrid.innerHTML = '';
+
+    const year = incCalState.viewYear;
+    const month = incCalState.viewMonth;
+
+    // First day of month (0 = Sun, 1 = Mon, ..., 6 = Sat)
+    const firstDay = new Date(year, month, 1).getDay();
+    // ISO start on Monday (0 = Mon, ..., 6 = Sun)
+    const startOffset = (firstDay + 6) % 7;
+
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const daysInPrevMonth = new Date(year, month, 0).getDate();
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    const datasetDates = new Set([
+      '2026-10-22', '2026-10-23', '2026-10-24', '2026-10-25', '2026-10-26',
+      '2026-10-27', '2026-10-28', '2026-10-29', '2026-10-30', '2026-10-31',
+      '2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05'
+    ]);
+
+    // Prev month padding days
+    for (let i = startOffset - 1; i >= 0; i--) {
+      const dNum = daysInPrevMonth - i;
+      const prevM = month === 0 ? 11 : month - 1;
+      const prevY = month === 0 ? year - 1 : year;
+      const dStr = `${prevY}-${String(prevM + 1).padStart(2, '0')}-${String(dNum).padStart(2, '0')}`;
+      const cell = createIncCalDayCell(dNum, dStr, true);
+      daysGrid.appendChild(cell);
+    }
+
+    // Current month days
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const isSelected = (dStr === incCalState.selectedDate);
+      const isToday = (dStr === todayStr);
+      const inDataset = datasetDates.has(dStr);
+
+      const cell = createIncCalDayCell(d, dStr, false, isSelected, isToday, inDataset);
+      daysGrid.appendChild(cell);
+    }
+
+    // Next month padding days to round up to complete weeks (multiple of 7)
+    const totalRendered = startOffset + daysInMonth;
+    const remaining = (7 - (totalRendered % 7)) % 7;
+    for (let j = 1; j <= remaining; j++) {
+      const nextM = month === 11 ? 0 : month + 1;
+      const nextY = month === 11 ? year + 1 : year;
+      const dStr = `${nextY}-${String(nextM + 1).padStart(2, '0')}-${String(j).padStart(2, '0')}`;
+      const cell = createIncCalDayCell(j, dStr, true);
+      daysGrid.appendChild(cell);
+    }
+  }
+
+  function createIncCalDayCell(dayNum, dateStr, isOtherMonth = false, isSelected = false, isToday = false, inDataset = false) {
+    const el = document.createElement('div');
+    el.className = 'inc-cal-day';
+    el.textContent = dayNum;
+
+    if (isOtherMonth) el.classList.add('other-month');
+    if (isSelected) el.classList.add('selected');
+    if (isToday) el.classList.add('today-marker');
+    if (inDataset) el.classList.add('in-dataset');
+
+    el.setAttribute('title', dateStr + (inDataset ? ' (Dataset available)' : ''));
+
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setIncEvaluationDate(dateStr);
+    });
+
+    return el;
+  }
+
+  if (prevMonthBtn) {
+    prevMonthBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      incCalState.viewMonth--;
+      if (incCalState.viewMonth < 0) {
+        incCalState.viewMonth = 11;
+        incCalState.viewYear--;
+      }
+      renderIncCalendarGrid();
     });
   }
-  if (btnYesterday && dateInput) {
+
+  if (nextMonthBtn) {
+    nextMonthBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      incCalState.viewMonth++;
+      if (incCalState.viewMonth > 11) {
+        incCalState.viewMonth = 0;
+        incCalState.viewYear++;
+      }
+      renderIncCalendarGrid();
+    });
+  }
+
+  if (btnToday) {
+    btnToday.addEventListener('click', () => {
+      setIncEvaluationDate(new Date().toISOString().split('T')[0]);
+    });
+  }
+  if (btnYesterday) {
     btnYesterday.addEventListener('click', () => {
       const yest = new Date(Date.now() - 86400000);
-      dateInput.value = yest.toISOString().split('T')[0];
+      setIncEvaluationDate(yest.toISOString().split('T')[0]);
     });
   }
-  if (btnNov05 && dateInput) {
+  if (btnNov05) {
     btnNov05.addEventListener('click', () => {
-      dateInput.value = '2026-11-05';
+      setIncEvaluationDate('2026-11-05');
     });
   }
+
+  // Initial render of the single-day calendar
+  setIncEvaluationDate(hiddenDateInp ? (hiddenDateInp.value || '2026-11-05') : '2026-11-05');
 
   // CSV File Uploads
   function wireCsvUpload(buttonId, fileInputId, textareaId, countBadgeId, type) {
@@ -5176,6 +5339,45 @@ function renderIncentiveEvaluationResults(data) {
   const ctrl = sum.control || {};
   const comp = sum.comparison || {};
 
+  // Populate Executive Productivity Hero KPI Cards
+  const zoneUplift = comp.rides_per_biker_uplift_pct || 0;
+  const expZoneAvg = exp.avg_zone_rides_per_active_biker || 0;
+  const ctrlZoneAvg = ctrl.avg_zone_rides_per_active_biker || 0;
+
+  const expCityAvg = exp.avg_city_rides_per_active_biker || 0;
+  const ctrlCityAvg = ctrl.avg_city_rides_per_active_biker || 0;
+  const cityDelta = expCityAvg - ctrlCityAvg;
+
+  const elZonePill = document.getElementById('incHeroZoneUpliftPill');
+  const elExpZone = document.getElementById('incHeroExpZoneAvg');
+  const elCtrlZone = document.getElementById('incHeroCtrlZoneAvg');
+  const elZoneInsight = document.getElementById('incHeroZoneInsight');
+
+  if (elZonePill) {
+    elZonePill.className = `inc-uplift-badge ${zoneUplift >= 0 ? 'positive' : 'negative'}`;
+    elZonePill.textContent = `${zoneUplift >= 0 ? '▲ +' : '▼ '}${zoneUplift.toFixed(1)}% Uplift`;
+  }
+  if (elExpZone) elExpZone.textContent = expZoneAvg.toFixed(2);
+  if (elCtrlZone) elCtrlZone.textContent = ctrlZoneAvg.toFixed(2);
+  if (elZoneInsight) {
+    elZoneInsight.innerHTML = `Experiment group bikers completed <b style="color:${zoneUplift >= 0 ? '#15803d' : '#b91c1c'}">${zoneUplift >= 0 ? '+' : ''}${zoneUplift.toFixed(1)}%</b> ${zoneUplift >= 0 ? 'more' : 'fewer'} rides per active biker in the target zone (${expZoneAvg.toFixed(2)} vs ${ctrlZoneAvg.toFixed(2)}).`;
+  }
+
+  const elCityPill = document.getElementById('incHeroCityDeltaPill');
+  const elExpCity = document.getElementById('incHeroExpCityAvg');
+  const elCtrlCity = document.getElementById('incHeroCtrlCityAvg');
+  const elCityInsight = document.getElementById('incHeroCityInsight');
+
+  if (elCityPill) {
+    elCityPill.className = `inc-uplift-badge ${cityDelta >= 0 ? 'positive' : 'neutral'}`;
+    elCityPill.textContent = `${cityDelta >= 0 ? '+' : ''}${cityDelta.toFixed(2)} rides`;
+  }
+  if (elExpCity) elExpCity.textContent = expCityAvg.toFixed(2);
+  if (elCtrlCity) elCtrlCity.textContent = ctrlCityAvg.toFixed(2);
+  if (elCityInsight) {
+    elCityInsight.innerHTML = `Experiment group averaged <b>${expCityAvg.toFixed(2)}</b> daily rides citywide vs <b>${ctrlCityAvg.toFixed(2)}</b> for control bikers.`;
+  }
+
   // Render Interactive Target Zone Map
   renderIncentiveMap(data, currentHexFilter);
 
@@ -5192,6 +5394,10 @@ function renderIncentiveEvaluationResults(data) {
 function renderComparisonTable(exp, ctrl, comp) {
   const tbody = document.getElementById('incComparisonTableBody');
   if (!tbody) return;
+
+  const expCityAvg = exp.avg_city_rides_per_active_biker || 0;
+  const ctrlCityAvg = ctrl.avg_city_rides_per_active_biker || 0;
+  const cityDelta = expCityAvg - ctrlCityAvg;
 
   const rows = [
     {
@@ -5225,17 +5431,17 @@ function renderComparisonTable(exp, ctrl, comp) {
       delta: `<b style="color:${comp.zone_share_delta_pct >= 0 ? '#166534' : '#dc2626'}">${comp.zone_share_delta_pct >= 0 ? '+' : ''}${comp.zone_share_delta_pct}% pts</b>`,
     },
     {
-      metric: '<b style="font-size:13px;color:#1e40af">Avg Zone Rides per Active Biker</b>',
-      exp: `<b style="font-size:14px;color:#2563eb">${exp.avg_zone_rides_per_active_biker.toFixed(2)}</b>`,
-      ctrl: `<b style="font-size:14px;color:#334155">${ctrl.avg_zone_rides_per_active_biker.toFixed(2)}</b>`,
-      delta: `<b style="font-size:13.5px;color:${comp.rides_per_biker_uplift_pct >= 0 ? '#166534' : '#dc2626'}">${comp.rides_per_biker_uplift_pct >= 0 ? '+' : ''}${comp.rides_per_biker_uplift_pct}% uplift</b>`,
+      metric: '<b>Avg Zone Rides per Active Biker</b> <span class="metric-key-tag">Zone Target</span>',
+      exp: `<span class="val-exp-bold">${exp.avg_zone_rides_per_active_biker.toFixed(2)}</span>`,
+      ctrl: `<span class="val-ctrl-bold">${ctrl.avg_zone_rides_per_active_biker.toFixed(2)}</span>`,
+      delta: `<span class="delta-badge ${comp.rides_per_biker_uplift_pct >= 0 ? 'green' : 'red'}">${comp.rides_per_biker_uplift_pct >= 0 ? '▲ +' : '▼ '}${comp.rides_per_biker_uplift_pct}% uplift</span>`,
       highlight: true,
     },
     {
-      metric: '<b style="font-size:13px;color:#1e40af">Avg City Rides per Active Biker</b>',
-      exp: `<b style="font-size:14px;color:#2563eb">${exp.avg_city_rides_per_active_biker.toFixed(2)}</b>`,
-      ctrl: `<b style="font-size:14px;color:#334155">${ctrl.avg_city_rides_per_active_biker.toFixed(2)}</b>`,
-      delta: `<b style="font-size:13.5px;color:#1e293b">${(exp.avg_city_rides_per_active_biker - ctrl.avg_city_rides_per_active_biker >= 0 ? '+' : '')}${(exp.avg_city_rides_per_active_biker - ctrl.avg_city_rides_per_active_biker).toFixed(2)}</b>`,
+      metric: '<b>Avg City Rides per Active Biker</b> <span class="metric-key-tag slate">Citywide</span>',
+      exp: `<span class="val-exp-bold">${exp.avg_city_rides_per_active_biker.toFixed(2)}</span>`,
+      ctrl: `<span class="val-ctrl-bold">${ctrl.avg_city_rides_per_active_biker.toFixed(2)}</span>`,
+      delta: `<span class="delta-badge ${cityDelta >= 0 ? 'green' : 'gray'}">${cityDelta >= 0 ? '+' : ''}${cityDelta.toFixed(2)} rides</span>`,
       highlight: true,
     },
     {
@@ -5252,15 +5458,15 @@ function renderComparisonTable(exp, ctrl, comp) {
     },
     {
       metric: 'Avg Biker Fare in Zone',
-      exp: `${formatFareFull(exp.avg_fare)} Toman`,
-      ctrl: `${formatFareFull(ctrl.avg_fare)} Toman`,
-      delta: `${(exp.avg_fare - ctrl.avg_fare >= 0 ? '+' : '')}${formatFareFull(exp.avg_fare - ctrl.avg_fare)} Toman`,
+      exp: `${formatFareFull(exp.avg_fare)} Rial`,
+      ctrl: `${formatFareFull(ctrl.avg_fare)} Rial`,
+      delta: `${(exp.avg_fare - ctrl.avg_fare >= 0 ? '+' : '')}${formatFareFull(exp.avg_fare - ctrl.avg_fare)} Rial`,
     },
     {
       metric: 'Avg Incentive in Zone',
-      exp: `<span style="color:#059669;font-weight:700">+${formatFareFull(exp.avg_incentive)} Toman</span>`,
-      ctrl: `<span style="color:#059669;font-weight:700">+${formatFareFull(ctrl.avg_incentive)} Toman</span>`,
-      delta: `${(exp.avg_incentive - ctrl.avg_incentive >= 0 ? '+' : '')}${formatFareFull(exp.avg_incentive - ctrl.avg_incentive)} Toman`,
+      exp: `<span style="color:#059669;font-weight:700">+${formatFareFull(exp.avg_incentive)} Rial</span>`,
+      ctrl: `<span style="color:#059669;font-weight:700">+${formatFareFull(ctrl.avg_incentive)} Rial</span>`,
+      delta: `${(exp.avg_incentive - ctrl.avg_incentive >= 0 ? '+' : '')}${formatFareFull(exp.avg_incentive - ctrl.avg_incentive)} Rial`,
     },
   ];
 
@@ -5316,8 +5522,8 @@ function renderIncentiveHexagonsTable(tierFilter = 'all') {
       <td><span class="inc-delta-pill blue">${h.experiment_share_pct}%</span></td>
       <td><span class="tier-badge ${h.activity_tier}">${h.activity_label}</span></td>
       <td>${h.mean_accept_duration} min</td>
-      <td>${formatFareFull(h.avg_fare)} Toman</td>
-      <td style="color:#059669;font-weight:700">+${formatFareFull(h.avg_incentive)} inc</td>
+      <td>${formatFareFull(h.avg_fare)} Rial</td>
+      <td style="color:${h.avg_incentive > 0 ? '#059669' : '#64748b'};font-weight:700">${h.avg_incentive > 0 ? '+' : ''}${formatFareFull(h.avg_incentive)} Rial</td>
     </tr>
   `).join('');
 }
@@ -5349,27 +5555,33 @@ function renderIncentiveBikersTable() {
 
   const displayBikers = filtered.slice(0, 150);
 
-  tbody.innerHTML = displayBikers.map((b, i) => `
-    <tr>
-      <td style="color:#94a3b8;font-weight:600">${i + 1}</td>
-      <td style="font-family:monospace;font-weight:700;color:#0f172a">${b.biker_id}</td>
-      <td>
-        <span class="group-badge ${b.group}">
-          ${b.group === 'experiment' ? 'Experiment Group' : 'Control Group'}
-        </span>
-      </td>
-      <td style="font-weight:800;color:${b.zone_rides > 0 ? '#2563eb' : '#64748b'}">${b.zone_rides.toLocaleString()}</td>
-      <td style="font-weight:600">${b.city_total_rides.toLocaleString()}</td>
-      <td><span class="inc-delta-pill ${b.zone_share_pct > 0 ? 'blue' : 'gray'}">${b.zone_share_pct}%</span></td>
-      <td>${formatFareFull(b.total_fare)} Toman</td>
-      <td style="color:#059669;font-weight:700">+${formatFareFull(b.total_incentive)} inc</td>
-      <td>
-        <span class="badge ${b.is_active ? 'badge-critical' : 'badge-low_sample'}" style="font-size:9.5px;padding:1px 6px">
-          ${b.is_active ? 'ACTIVE' : 'INACTIVE'}
-        </span>
-      </td>
-    </tr>
-  `).join('');
+  tbody.innerHTML = displayBikers.map((b, i) => {
+    const isExp = b.group === 'experiment';
+    const hasZone = b.has_zone_rides;
+    const isAct = b.is_active;
+
+    return `
+      <tr>
+        <td style="color:#94a3b8;font-weight:600">${i + 1}</td>
+        <td style="font-family:monospace;font-weight:700;color:#0f172a">${b.biker_id}</td>
+        <td>
+          <span class="group-badge ${isExp ? 'experiment' : 'control'}">
+            ${isExp ? 'Experiment Group' : 'Control Group'}
+          </span>
+        </td>
+        <td style="font-weight:800;color:${hasZone ? '#2563eb' : '#64748b'}">${b.zone_rides.toLocaleString()}</td>
+        <td style="font-weight:600;color:#0f172a">${b.city_total_rides.toLocaleString()}</td>
+        <td><span class="inc-delta-pill ${b.zone_share_pct > 0 ? 'blue' : 'gray'}">${b.zone_share_pct}%</span></td>
+        <td><b>${formatFareFull(b.total_fare)} Rial</b></td>
+        <td style="color:${b.total_incentive > 0 ? '#059669' : '#64748b'};font-weight:700">${b.total_incentive > 0 ? '+' : ''}${formatFareFull(b.total_incentive)} Rial</td>
+        <td>
+          <span class="badge ${hasZone ? 'badge-critical' : (isAct ? 'badge-healthy' : 'badge-low_sample')}" style="font-size:9.5px;padding:2px 7px;border-radius:10px">
+            ${hasZone ? 'ACTIVE IN ZONE' : (isAct ? 'CITY ONLY' : 'INACTIVE')}
+          </span>
+        </td>
+      </tr>
+    `;
+  }).join('');
 }
 
 async function exportIncentiveEvaluationCsv() {

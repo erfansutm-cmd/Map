@@ -106,8 +106,8 @@ def _build_cell_placemark(cell_info: Dict[str, Any]) -> Optional[str]:
             mean_val_str = f"{float(mean):.1f}" if mean is not None else "0.0"
             slow_val = int(slow) if slow is not None else 0
 
-            fare_row = f"""    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Biker Fare:</b></td><td style="padding:2px 0;font-weight:700;">{avg_fare:,.0f} Toman</td></tr>
-    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Incentive:</b></td><td style="padding:2px 0;color:#059669;font-weight:700;">+{avg_inc:,.0f} Toman</td></tr>""" if avg_fare > 0 else ""
+            fare_row = f"""    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Biker Fare:</b></td><td style="padding:2px 0;font-weight:700;">{avg_fare:,.0f} Rial</td></tr>
+    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Incentive:</b></td><td style="padding:2px 0;color:#059669;font-weight:700;">+{avg_inc:,.0f} Rial</td></tr>""" if avg_fare > 0 else ""
 
             desc_html = f"""<![CDATA[
 <div style="font-family:sans-serif;font-size:12px;line-height:1.5;">
@@ -211,8 +211,8 @@ def _build_outer_placemark(cell_ids: List[str], totals: Dict[str, Any], document
     avg_fare = totals["avg_fare"]
     avg_inc = totals["avg_inc"]
 
-    fare_row = f"""    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Biker Fare:</b></td><td style="padding:2px 0;font-weight:700;">{avg_fare:,.0f} Toman</td></tr>
-    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Incentive:</b></td><td style="padding:2px 0;color:#059669;font-weight:700;">+{avg_inc:,.0f} Toman</td></tr>""" if avg_fare > 0 else ""
+    fare_row = f"""    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Biker Fare:</b></td><td style="padding:2px 0;font-weight:700;">{avg_fare:,.0f} Rial</td></tr>
+    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Incentive:</b></td><td style="padding:2px 0;color:#059669;font-weight:700;">+{avg_inc:,.0f} Rial</td></tr>""" if avg_fare > 0 else ""
 
     desc_html = f"""<![CDATA[
 <div style="font-family:sans-serif;font-size:12px;line-height:1.5;">

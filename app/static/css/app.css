@@ -4006,16 +4006,392 @@ body.map-only-mode .btn-exit-map-only {
 }
 
 .inc-highlight-row {
-  background-color: #eff6ff !important;
-  font-weight: 700 !important;
+  background-color: #f8fafc !important;
+  border-left: 3.5px solid #2563eb !important;
 }
 
 .inc-highlight-row td {
-  background-color: #eff6ff !important;
+  padding-top: 10px !important;
+  padding-bottom: 10px !important;
+  border-top: 1.5px solid #e2e8f0 !important;
+  border-bottom: 1.5px solid #e2e8f0 !important;
+}
+
+.val-exp-bold {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #2563eb;
+}
+
+.val-ctrl-bold {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.delta-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
+.delta-badge.green {
+  background: #dcfce7;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.delta-badge.red {
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.delta-badge.gray {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+
+.metric-key-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  background: #dbeafe;
+  color: #1e40af;
+  padding: 1px 5px;
+  border-radius: 4px;
+  margin-left: 6px;
+  text-transform: uppercase;
+}
+
+/* Executive Productivity Hero KPI Grid */
+.inc-productivity-hero-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.inc-prod-card {
+  background: #ffffff;
+  border-radius: 12px;
+  border: 1.5px solid #e2e8f0;
+  padding: 18px 20px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  transition: all 0.2s ease;
+}
+
+.inc-prod-card.zone-highlight {
+  border-color: #bfdbfe;
+  background: linear-gradient(180deg, #ffffff 0%, #f0f7ff 100%);
+}
+
+.inc-prod-card.city-highlight {
+  border-color: #e2e8f0;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+}
+
+.inc-prod-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.inc-prod-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.inc-prod-tag.blue {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.inc-prod-tag.slate {
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.inc-uplift-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 20px;
+}
+
+.inc-uplift-badge.positive {
+  background: #dcfce7;
+  color: #15803d;
+  border: 1.5px solid #86efac;
+}
+
+.inc-uplift-badge.negative {
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1.5px solid #fca5a5;
+}
+
+.inc-uplift-badge.neutral {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1.5px solid #cbd5e1;
+}
+
+.inc-prod-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: #0f172a;
+  margin-bottom: 14px;
+}
+
+.inc-prod-compare-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+.inc-prod-group {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.inc-prod-group.exp {
+  text-align: left;
+}
+
+.inc-prod-group.ctrl {
+  text-align: right;
+}
+
+.inc-group-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: #64748b;
+  margin-bottom: 4px;
+}
+
+.inc-prod-group.exp .inc-group-label {
+  color: #2563eb;
+}
+
+.inc-group-val {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #0f172a;
+}
+
+.inc-prod-group.exp .inc-group-val {
+  color: #2563eb;
+}
+
+.inc-prod-group.ctrl .inc-group-val {
+  color: #334155;
+}
+
+.inc-group-sub {
+  font-size: 11px;
+  color: #94a3b8;
+  font-weight: 500;
+  margin-top: 2px;
+}
+
+.inc-prod-vs-divider {
+  font-size: 11px;
+  font-weight: 700;
+  color: #94a3b8;
+  padding: 0 12px;
+  text-transform: uppercase;
+}
+
+.inc-prod-footer {
+  font-size: 12px;
+  color: #475569;
+  line-height: 1.45;
+  padding-top: 4px;
+}
+
+/* Interactive Date Picker Widget for Incentive Plan Evaluation */
+.inc-date-picker-widget {
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 10px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.inc-date-trigger-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 9px 12px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.inc-date-trigger-bar:hover {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+.inc-date-badge {
+  font-size: 10px;
+  font-weight: 700;
+  background: #dbeafe;
+  color: #1e40af;
+  padding: 2px 7px;
+  border-radius: 10px;
+}
+
+.inc-chip.active {
+  background: #2563eb !important;
+  color: #ffffff !important;
+  border-color: #2563eb !important;
   font-weight: 700 !important;
-  color: #1e3a8a !important;
-  border-top: 1.5px solid #bfdbfe !important;
-  border-bottom: 1.5px solid #bfdbfe !important;
+}
+
+/* Inline Visual Calendar */
+.inc-inline-calendar {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px;
+  margin-top: 6px;
+}
+
+.inc-cal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.inc-cal-month-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.inc-cal-nav-btn {
+  background: transparent;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: #475569;
+  transition: all 0.15s ease;
+}
+
+.inc-cal-nav-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+
+.inc-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  font-size: 10px;
+  font-weight: 700;
+  color: #94a3b8;
+  margin-bottom: 4px;
+}
+
+.inc-cal-days-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+}
+
+.inc-cal-day {
+  aspect-ratio: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #334155;
+  border-radius: 6px;
+  cursor: pointer;
+  position: relative;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.inc-cal-day:hover {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.inc-cal-day.other-month {
+  color: #cbd5e1;
+  font-weight: 400;
+}
+
+.inc-cal-day.selected {
+  background: #2563eb !important;
+  color: #ffffff !important;
+  font-weight: 800 !important;
+  box-shadow: 0 2px 5px rgba(37, 99, 235, 0.35);
+}
+
+.inc-cal-day.in-dataset:not(.selected) {
+  font-weight: 700;
+  color: #1e3a8a;
+  background: #f0f7ff;
+}
+
+.inc-cal-day.in-dataset:not(.selected):hover {
+  background: #dbeafe;
+}
+
+.inc-cal-day.today-marker::after {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #2563eb;
+}
+
+.inc-cal-day.selected.today-marker::after {
+  background: #ffffff;
 }
 
 /* Incentive Zone Target Map Card */
