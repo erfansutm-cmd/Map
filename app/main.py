@@ -6,6 +6,7 @@ Supports single-execution query caching, day-level filtering, and API key tile c
 import json
 import math
 import os
+import time
 from typing import Optional, List, Dict, Any, Tuple
 import h3
 import numpy as np
@@ -100,7 +101,7 @@ def generate_fallback_orders(
         generated_dfs = []
 
         for d_str in all_dates:
-            seed_str = f"{city_key}_{d_str}"
+            seed_str = f"{city_key}_{d_str}_{time.time_ns()}"
             seed = sum(ord(c) * (i + 1) for i, c in enumerate(seed_str)) % (2**32 - 1)
             rng = np.random.default_rng(seed)
 
@@ -984,6 +985,24 @@ def evaluate_incentive_plan_endpoint(payload: Dict[str, Any], response: Response
             all_bikers = parse_bikers_csv(raw_all)
         elif isinstance(raw_all, list) and raw_all:
             all_bikers = [str(b).strip() for b in raw_all if str(b).strip()]
+
+    # Invalidate any in-memory and disk cache for target date before querying
+    try:
+        from app.data_source import DAY_CACHE, QUERIED_DATES, DAILY_BREAKDOWN_CACHE
+        clean_city = normalize_city_name(city)
+        DAY_CACHE.pop((clean_city, status, customer_id, target_date), None)
+        QUERIED_DATES.discard((clean_city, status, customer_id, target_date))
+        FALLBACK_DAY_CACHE.pop((clean_city, target_date), None)
+        DAILY_BREAKDOWN_CACHE.clear()
+
+        from app.file_cache import _cache_filename, CACHE_DIR
+        for ns in ["clickhouse", "orders", "fallback"]:
+            fn = _cache_filename(ns, (clean_city, status, customer_id, target_date))
+            fp = os.path.join(CACHE_DIR, fn)
+            if os.path.exists(fp):
+                os.remove(fp)
+    except Exception:
+        pass
 
     # Fetch orders for that single date without caching
     try:

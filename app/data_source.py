@@ -231,12 +231,11 @@ def fetch_orders(
     else:
         all_target_dates = all_range_dates
 
-    if not use_cache:
-        missing_dates = sorted(list(all_target_dates))
-    elif force_refresh:
+    if not use_cache or force_refresh:
         for d in all_target_dates:
             DAY_CACHE.pop((clean_city, status, customer_id, d), None)
             QUERIED_DATES.discard((clean_city, status, customer_id, d))
+        DAILY_BREAKDOWN_CACHE.clear()
         missing_dates = sorted(list(all_target_dates))
     else:
         # Check disk cache for any dates not in memory (must contain vendor_id and biker_id)
@@ -286,7 +285,10 @@ def fetch_orders(
             dates_sql = ", ".join(f"toDate('{d}')" for d in missing_dates)
             date_clause = f"created_date IN ({dates_sql})"
 
+        import uuid
+        q_nonce = f"{time.time_ns()}_{uuid.uuid4().hex}"
         sql = f"""
+/* uncached_nonce: {q_nonce} */
 SELECT
     order_id,
     vendor_id,
@@ -308,12 +310,19 @@ WHERE city = '{clean_city}'
   AND {date_clause}
 LIMIT 1 BY order_id
 """
-        print(f"Querying ClickHouse for {clean_city} ({len(missing_dates)} missing days: {min_d} to {max_d})...")
+        print(f"Querying ClickHouse for {clean_city} ({len(missing_dates)} days uncached)...")
+        query_settings = {"use_query_cache": 0, "max_execution_time": 60} if not use_cache else {}
         try:
             if hasattr(client, "query_df"):
-                raw_df = client.query_df(sql)
+                try:
+                    raw_df = client.query_df(sql, settings=query_settings)
+                except Exception:
+                    raw_df = client.query_df(sql)
             else:
-                result = client.query(sql)
+                try:
+                    result = client.query(sql, settings=query_settings)
+                except Exception:
+                    result = client.query(sql)
                 raw_df = pd.DataFrame(result.result_rows, columns=result.column_names)
 
             if len(raw_df) > 0 and "created_date" in raw_df.columns:
@@ -321,6 +330,7 @@ LIMIT 1 BY order_id
         except Exception as e:
             print(f"ClickHouse query failed with created_date: {e}. Trying fallback exact query...")
             sql_fallback = f"""
+/* uncached_nonce: {q_nonce} */
 SELECT
     order_id,
     vendor_id,
@@ -344,9 +354,15 @@ WHERE city = '{clean_city}'
 LIMIT 1 BY order_id
 """
             if hasattr(client, "query_df"):
-                raw_df = client.query_df(sql_fallback)
+                try:
+                    raw_df = client.query_df(sql_fallback, settings=query_settings)
+                except Exception:
+                    raw_df = client.query_df(sql_fallback)
             else:
-                result = client.query(sql_fallback)
+                try:
+                    result = client.query(sql_fallback, settings=query_settings)
+                except Exception:
+                    result = client.query(sql_fallback)
                 raw_df = pd.DataFrame(result.result_rows, columns=result.column_names)
 
             if len(raw_df) > 0 and "created_date" not in raw_df.columns:

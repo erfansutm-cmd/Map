@@ -4804,6 +4804,13 @@ function setupIncentivePlanTab() {
       hexmapView.style.display = 'flex';
       incentivePlanView.classList.remove('active');
       incentivePlanView.style.display = 'none';
+
+      const topPill = document.getElementById('cacheStatusPill');
+      const topPillText = document.getElementById('cacheStatusText');
+      if (topPill && topPillText && typeof updateCacheStatusUI === 'function') {
+        updateCacheStatusUI({ data_source: 'Cached (0ms)' });
+      }
+
       setTimeout(() => { if (map) map.invalidateSize(); }, 60);
       setTimeout(() => { if (map) map.invalidateSize(); }, 300);
     } else {
@@ -4813,6 +4820,15 @@ function setupIncentivePlanTab() {
       hexmapView.style.display = 'none';
       incentivePlanView.classList.add('active');
       incentivePlanView.style.display = 'block';
+
+      // Update top bar cache indicator to reflect uncached direct DB mode
+      const topPill = document.getElementById('cacheStatusPill');
+      const topPillText = document.getElementById('cacheStatusText');
+      if (topPill && topPillText) {
+        topPill.className = 'cache-status-pill fetching';
+        topPillText.textContent = '⚡ Direct DB (No Cache)';
+        topPill.title = 'Incentive Plan evaluation directly queries the database without memory or disk caching.';
+      }
 
       // Sync city from state if available
       const cityInput = document.getElementById('incPlanCity');
