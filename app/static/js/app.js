@@ -5162,7 +5162,12 @@ async function runIncentivePlanEvaluation() {
   try {
     const res = await fetch('/api/incentive-plan/evaluate', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'Pragma': 'no-cache',
+      },
       body: JSON.stringify({
         city: city,
         date: date,
@@ -5172,6 +5177,8 @@ async function runIncentivePlanEvaluation() {
         layer: state.currentLayer || 'source',
         customer_id: 2,
         status: 'DELIVERED',
+        use_cache: false,
+        force_refresh: true,
       })
     });
 

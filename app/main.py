@@ -55,7 +55,7 @@ app = FastAPI(
 @app.middleware("http")
 async def add_no_cache_header(request: Request, call_next):
     response = await call_next(request)
-    if request.url.path.startswith("/static/"):
+    if request.url.path.startswith("/static/") or request.url.path.startswith("/api/incentive-plan"):
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
@@ -81,18 +81,88 @@ def generate_fallback_orders(
     threshold: int = 30,
     selected_dates: Optional[List[str]] = None,
     force_refresh: bool = False,
+    use_cache: bool = True,
 ) -> Tuple[pd.DataFrame, str, List[Dict[str, Any]], List[str]]:
     """
     Generate high-fidelity realistic orders when ClickHouse connection is unavailable.
-    Caches data per day in memory.
-    If requested range contains days not in cache, generates ONLY the missing days and caches them.
-    If days are already cached, serves from memory in 0ms without re-generating.
+    When use_cache=True, caches data per day in memory & disk cache.
+    When use_cache=False, performs fresh uncached generation and never reads from or writes to cache.
     """
     city_info = get_city_info(city)
     city_key = city_info["key"]
     lat, lng = city_info["lat"], city_info["lng"]
     radius_km = city_info.get("radius_km", 14)
     all_dates = get_dates_between(start_date, end_date)
+
+    if not use_cache:
+        deg_lat_km = 1.0 / 111.0
+        deg_lng_km = 1.0 / (111.0 * math.cos(math.radians(lat)))
+        generated_dfs = []
+
+        for d_str in all_dates:
+            seed_str = f"{city_key}_{d_str}"
+            seed = sum(ord(c) * (i + 1) for i, c in enumerate(seed_str)) % (2**32 - 1)
+            rng = np.random.default_rng(seed)
+
+            n = int(rng.integers(140, 220))
+            s_lats = lat + rng.normal(0, radius_km * 0.28 * deg_lat_km, n)
+            s_lngs = lng + rng.normal(0, radius_km * 0.28 * deg_lng_km, n)
+            dist_km = rng.gamma(shape=2.2, scale=1.4, size=n)
+            angles = rng.uniform(0, 2 * math.pi, n)
+            d_lats = s_lats + dist_km * np.sin(angles) * deg_lat_km
+            d_lngs = s_lngs + dist_km * np.cos(angles) * deg_lng_km
+            dists = np.sqrt(((s_lats - lat)/deg_lat_km)**2 + ((s_lngs - lng)/deg_lng_km)**2)
+            slowdown = np.exp(-((dists)/(radius_km * 0.45))**2) * 16.0
+            durations = rng.lognormal(mean=np.log(14.0 + slowdown), sigma=0.52, size=n)
+            durations = np.clip(durations, 2.0, 180.0)
+
+            num_bikers = int(rng.integers(22, 38))
+            biker_ids = [1000 + int(rng.integers(0, num_bikers)) for _ in range(n)]
+            num_vendors = int(rng.integers(14, 26))
+            vendor_ids = [5000 + int(rng.integers(0, num_vendors)) for _ in range(n)]
+
+            minute_offsets = rng.integers(8 * 60, 23 * 60, size=n)
+            created_ats = [
+                pd.to_datetime(d_str) + pd.Timedelta(minutes=int(m))
+                for m in minute_offsets
+            ]
+
+            base_fares = np.round(34000.0 + dist_km * 4200.0 + slowdown * 1100.0, -2)
+            incentives = np.round(np.where(slowdown > 5.0, (slowdown - 5.0) * 1400.0, 0.0), -2)
+
+            day_df = pd.DataFrame({
+                "order_id": [f"ORD-{city[:3].upper()}-{d_str.replace('-', '')}-{i}" for i in range(n)],
+                "vendor_id": vendor_ids,
+                "biker_id": biker_ids,
+                "customer_id": [2] * n,
+                "source_latitude": np.round(s_lats, 6),
+                "source_longitude": np.round(s_lngs, 6),
+                "destination_latitude": np.round(d_lats, 6),
+                "destination_longitude": np.round(d_lngs, 6),
+                "create_to_accept_contractual": durations,
+                "created_date": d_str,
+                "created_at": [ts.strftime("%Y-%m-%d %H:%M:%S") for ts in created_ats],
+                "final_biker_fare": base_fares,
+                "incentive": incentives,
+            })
+            generated_dfs.append(day_df)
+
+        full_df = pd.concat(generated_dfs, ignore_index=True) if generated_dfs else pd.DataFrame(columns=[
+            "order_id", "vendor_id", "biker_id", "customer_id", "source_latitude", "source_longitude",
+            "destination_latitude", "destination_longitude",
+            "create_to_accept_contractual", "created_date", "created_at",
+            "final_biker_fare", "incentive"
+        ])
+        if "order_id" in full_df.columns:
+            full_df = full_df.drop_duplicates(subset=["order_id"]).copy()
+
+        data_source = f"Dataset Engine (Uncached fresh generation for {len(all_dates)} days)"
+        daily = compute_daily_breakdown(full_df, all_dates, threshold)
+        if selected_dates and len(selected_dates) < len(all_dates):
+            filtered = full_df[full_df["created_date"].isin(selected_dates)].copy()
+        else:
+            filtered = full_df
+        return filtered, data_source, daily, all_dates
 
     if force_refresh:
         for d in all_dates:
@@ -853,12 +923,17 @@ async def upload_csv_data(
 
 
 @app.post("/api/incentive-plan/evaluate")
-def evaluate_incentive_plan_endpoint(payload: Dict[str, Any]):
+def evaluate_incentive_plan_endpoint(payload: Dict[str, Any], response: Response):
     """
     Evaluate zone-based incentive plan performance on a single date.
     Calculates whole-city rides vs selected-zone rides for Experiment vs Control groups,
     identifies hot/cold hexagons, and provides per-biker breakdown.
+    Strictly uncached: does not read from or write to server memory or disk caches.
     """
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+
     city = str(payload.get("city") or settings.DEFAULT_CITY).strip().lower()
     raw_date = str(payload.get("date") or "").strip()
     if not raw_date or raw_date.lower() == "today":
@@ -910,7 +985,7 @@ def evaluate_incentive_plan_endpoint(payload: Dict[str, Any]):
         elif isinstance(raw_all, list) and raw_all:
             all_bikers = [str(b).strip() for b in raw_all if str(b).strip()]
 
-    # Fetch orders for that single date
+    # Fetch orders for that single date without caching
     try:
         df, data_source_label, _, _ = fetch_orders(
             city=city,
@@ -918,14 +993,16 @@ def evaluate_incentive_plan_endpoint(payload: Dict[str, Any]):
             customer_id=customer_id,
             start_date=target_date,
             end_date=target_date,
-            force_refresh=False,
+            force_refresh=True,
+            use_cache=False,
         )
     except Exception:
         df, data_source_label, _, _ = generate_fallback_orders(
             city=city,
             start_date=target_date,
             end_date=target_date,
-            force_refresh=False,
+            force_refresh=True,
+            use_cache=False,
         )
 
     results = evaluate_incentive_plan(

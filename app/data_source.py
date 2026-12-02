@@ -216,13 +216,12 @@ def fetch_orders(
     threshold: int = 30,
     selected_dates: Optional[List[str]] = None,
     force_refresh: bool = False,
+    use_cache: bool = True,
 ) -> Tuple[pd.DataFrame, str, List[Dict[str, Any]], List[str]]:
     """
     Fetch orders directly from ClickHouse (no mock data).
-    Saves data per day in memory.
-    If requested days (or other days not in last 2 weeks) are not in cache,
-    queries ClickHouse specifically for the missing days, caches them, and returns.
-    If days are already cached, serves from memory in 0ms without hitting ClickHouse.
+    When use_cache=True, saves data per day in memory & disk file cache.
+    When use_cache=False, performs direct uncached query and never reads from or writes to cache.
     """
     clean_city = normalize_city_name(city)
     all_range_dates = get_dates_between(start_date, end_date)
@@ -232,11 +231,13 @@ def fetch_orders(
     else:
         all_target_dates = all_range_dates
 
-    # If force refresh requested, invalidate cache for all target dates first
-    if force_refresh:
+    if not use_cache:
+        missing_dates = sorted(list(all_target_dates))
+    elif force_refresh:
         for d in all_target_dates:
             DAY_CACHE.pop((clean_city, status, customer_id, d), None)
             QUERIED_DATES.discard((clean_city, status, customer_id, d))
+        missing_dates = sorted(list(all_target_dates))
     else:
         # Check disk cache for any dates not in memory (must contain vendor_id and biker_id)
         for d in all_target_dates:
@@ -253,11 +254,11 @@ def fetch_orders(
                 else:
                     QUERIED_DATES.discard(key)
 
-    # Identify which of the requested dates do not have data in cache
-    missing_dates = [
-        d for d in all_target_dates
-        if (clean_city, status, customer_id, d) not in QUERIED_DATES
-    ]
+        # Identify which of the requested dates do not have data in cache
+        missing_dates = [
+            d for d in all_target_dates
+            if (clean_city, status, customer_id, d) not in QUERIED_DATES
+        ]
 
     data_source_label = ""
 
@@ -365,31 +366,34 @@ LIMIT 1 BY order_id
             if "incentive" not in raw_df.columns:
                 raw_df["incentive"] = 0.0
 
-        # Partition returned rows into DAY_CACHE and file cache
-        if len(raw_df) > 0 and "created_date" in raw_df.columns:
-            for d_val, grp in raw_df.groupby("created_date"):
-                d_key = str(d_val)[:10]
-                day_copy = grp.copy()
-                DAY_CACHE[(clean_city, status, customer_id, d_key)] = day_copy
-                QUERIED_DATES.add((clean_city, status, customer_id, d_key))
-                save_df_to_file("orders", (clean_city, status, customer_id, d_key), day_copy)
-                save_df_to_file("clickhouse", (clean_city, status, customer_id, d_key), day_copy)
+        # Partition returned rows into DAY_CACHE and file cache ONLY if use_cache
+        if use_cache:
+            if len(raw_df) > 0 and "created_date" in raw_df.columns:
+                for d_val, grp in raw_df.groupby("created_date"):
+                    d_key = str(d_val)[:10]
+                    day_copy = grp.copy()
+                    DAY_CACHE[(clean_city, status, customer_id, d_key)] = day_copy
+                    QUERIED_DATES.add((clean_city, status, customer_id, d_key))
+                    save_df_to_file("orders", (clean_city, status, customer_id, d_key), day_copy)
+                    save_df_to_file("clickhouse", (clean_city, status, customer_id, d_key), day_copy)
 
-        # Mark missing dates with no orders as queried with empty DataFrame
-        for d in missing_dates:
-            if (clean_city, status, customer_id, d) not in DAY_CACHE:
-                empty_df = pd.DataFrame(columns=[
-                    "order_id", "vendor_id", "biker_id", "customer_id", "source_latitude", "source_longitude",
-                    "destination_latitude", "destination_longitude",
-                    "create_to_accept_contractual", "created_date", "created_at",
-                    "final_biker_fare", "incentive"
-                ])
-                DAY_CACHE[(clean_city, status, customer_id, d)] = empty_df
-                save_df_to_file("orders", (clean_city, status, customer_id, d), empty_df)
-                save_df_to_file("clickhouse", (clean_city, status, customer_id, d), empty_df)
-            QUERIED_DATES.add((clean_city, status, customer_id, d))
+            # Mark missing dates with no orders as queried with empty DataFrame
+            for d in missing_dates:
+                if (clean_city, status, customer_id, d) not in DAY_CACHE:
+                    empty_df = pd.DataFrame(columns=[
+                        "order_id", "vendor_id", "biker_id", "customer_id", "source_latitude", "source_longitude",
+                        "destination_latitude", "destination_longitude",
+                        "create_to_accept_contractual", "created_date", "created_at",
+                        "final_biker_fare", "incentive"
+                    ])
+                    DAY_CACHE[(clean_city, status, customer_id, d)] = empty_df
+                    save_df_to_file("orders", (clean_city, status, customer_id, d), empty_df)
+                    save_df_to_file("clickhouse", (clean_city, status, customer_id, d), empty_df)
+                QUERIED_DATES.add((clean_city, status, customer_id, d))
 
-        if force_refresh:
+        if not use_cache:
+            data_source_label = f"ClickHouse Live Uncached ({len(raw_df)} orders fetched)"
+        elif force_refresh:
             data_source_label = f"ClickHouse Live Refreshed ({len(raw_df)} orders fetched for {len(missing_dates)} days)"
         elif len(missing_dates) < len(all_target_dates):
             cached_count = len(all_target_dates) - len(missing_dates)
@@ -399,23 +403,28 @@ LIMIT 1 BY order_id
     else:
         data_source_label = f"⚡ File & Memory Cached ({len(all_target_dates)} days cached)"
 
-    # Combine all target dates from DAY_CACHE
-    day_frames = [
-        DAY_CACHE[(clean_city, status, customer_id, d)]
-        for d in all_target_dates
-        if (clean_city, status, customer_id, d) in DAY_CACHE and len(DAY_CACHE[(clean_city, status, customer_id, d)]) > 0
-    ]
-    if day_frames:
-        target_full_df = pd.concat(day_frames, ignore_index=True)
+    if not use_cache:
+        target_full_df = raw_df.copy()
         if "order_id" in target_full_df.columns:
             target_full_df = target_full_df.drop_duplicates(subset=["order_id"]).copy()
     else:
-        target_full_df = pd.DataFrame(columns=[
-            "order_id", "vendor_id", "biker_id", "customer_id", "source_latitude", "source_longitude",
-            "destination_latitude", "destination_longitude",
-            "create_to_accept_contractual", "created_date", "created_at",
-            "final_biker_fare", "incentive"
-        ])
+        # Combine all target dates from DAY_CACHE
+        day_frames = [
+            DAY_CACHE[(clean_city, status, customer_id, d)]
+            for d in all_target_dates
+            if (clean_city, status, customer_id, d) in DAY_CACHE and len(DAY_CACHE[(clean_city, status, customer_id, d)]) > 0
+        ]
+        if day_frames:
+            target_full_df = pd.concat(day_frames, ignore_index=True)
+            if "order_id" in target_full_df.columns:
+                target_full_df = target_full_df.drop_duplicates(subset=["order_id"]).copy()
+        else:
+            target_full_df = pd.DataFrame(columns=[
+                "order_id", "vendor_id", "biker_id", "customer_id", "source_latitude", "source_longitude",
+                "destination_latitude", "destination_longitude",
+                "create_to_accept_contractual", "created_date", "created_at",
+                "final_biker_fare", "incentive"
+            ])
 
     # Compute daily breakdown across all target dates
     daily_breakdown = compute_daily_breakdown(target_full_df, all_target_dates, threshold)
