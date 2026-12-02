@@ -279,10 +279,8 @@ def fetch_orders(
         contiguous_dates = get_dates_between(min_d, max_d)
         if len(missing_dates) == 1:
             target_d = missing_dates[0]
-            from datetime import date as dt_date
-            today_str = dt_date.today().strftime("%Y-%m-%d")
-            if target_d == today_str or str(target_d).lower() == "today":
-                date_clause = f"(created_date = today() OR created_date = toDate('{target_d}'))"
+            if str(target_d).lower() == "today":
+                date_clause = "created_date = today()"
             else:
                 date_clause = f"created_date = toDate('{target_d}')"
         elif len(contiguous_dates) == len(missing_dates):
@@ -382,7 +380,10 @@ LIMIT 1 BY order_id
 SELECT
     max(created_at) AS last_created_at
 FROM dwh_box.fact_ka
-WHERE {date_clause}
+WHERE city = '{clean_city}'
+  AND status = '{status}'
+  AND customer_id = {customer_id}
+  AND {date_clause}
 """
             if hasattr(client, "query_df"):
                 try:

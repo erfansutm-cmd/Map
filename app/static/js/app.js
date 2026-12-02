@@ -4904,14 +4904,16 @@ function setupIncentivePlanTab() {
     let badgeText = 'Selected';
 
     if (dateStr === todayStr) {
-      label = `Today (${formatDateReadable(dateStr)})`;
+      label = `Today (${formatDateReadable(dateStr)}) [${dateStr}]`;
       badgeText = 'Today';
     } else if (dateStr === yestStr) {
-      label = `Yesterday (${formatDateReadable(dateStr)})`;
+      label = `Yesterday (${formatDateReadable(dateStr)}) [${dateStr}]`;
       badgeText = 'Yesterday';
     } else if (dateStr === '2026-11-05') {
-      label = 'Nov 05, 2026 (Dataset)';
+      label = 'Nov 05, 2026 (Dataset) [2026-11-05]';
       badgeText = 'Dataset';
+    } else {
+      label = `${formatDateReadable(dateStr)} [${dateStr}]`;
     }
 
     if (dateDisplay) dateDisplay.textContent = label;
@@ -5286,7 +5288,7 @@ async function runIncentivePlanEvaluation(isRefresh = false) {
       elBannerDate.textContent = data.date || date || '--';
     }
     if (elBannerLatest) {
-      elBannerLatest.textContent = data.last_created_at || 'Verified Live (00:00:00 to latest)';
+      elBannerLatest.textContent = data.last_created_at || 'No orders recorded in DB on this calendar date';
     }
     if (elBannerRefreshed) {
       elBannerRefreshed.textContent = `Refreshed at ${nowTime}`;
@@ -5294,7 +5296,9 @@ async function runIncentivePlanEvaluation(isRefresh = false) {
 
     if (sourceBadge) {
       const srcText = data.data_source || 'ClickHouse Live Uncached';
-      const dbOrderTag = data.last_created_at ? ` • <span style="font-weight:700;color:#1e3a8a;">Latest DB Order: ${data.last_created_at}</span>` : '';
+      const dbOrderTag = data.last_created_at
+        ? ` • <span style="font-weight:700;color:#1e3a8a;">Latest DB Order: ${data.last_created_at}</span>`
+        : ' • <span style="color:#64748b;font-weight:500;">No DB orders on this date</span>';
       sourceBadge.innerHTML = `⚡ ${srcText}${dbOrderTag} • <b style="color:${isRefresh ? '#15803d' : '#0369a1'}">Refreshed ${nowTime}</b>`;
       sourceBadge.style.background = isRefresh ? '#dcfce7' : '#e0f2fe';
       sourceBadge.style.color = isRefresh ? '#15803d' : '#0369a1';

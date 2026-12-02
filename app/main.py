@@ -1059,16 +1059,23 @@ def evaluate_incentive_plan_endpoint(payload: Dict[str, Any], response: Response
         except Exception:
             pass
 
-    # Direct ClickHouse query to verify live table max(created_at) for this exact date
+    # Direct ClickHouse query to verify live table max(created_at) for this exact date and parameters
     try:
         from app.data_source import try_get_clickhouse_client
         ch_client, _ = try_get_clickhouse_client(force_refresh=True)
         if ch_client is not None:
-            from datetime import date as dt_date
-            today_str = dt_date.today().strftime("%Y-%m-%d")
-            d_clause = "created_date = today()" if (target_date == today_str or target_date.lower() == "today") else f"created_date = toDate('{target_date}')"
+            clean_city = normalize_city_name(city)
+            d_clause = "created_date = today()" if target_date.lower() == "today" else f"created_date = toDate('{target_date}')"
             q_nonce = f"{time.time_ns()}"
-            verify_sql = f"/* verify_cache_nonce: {q_nonce} */ SELECT max(created_at) AS last_created_at FROM dwh_box.fact_ka WHERE {d_clause}"
+            verify_sql = f"""
+/* verify_cache_nonce: {q_nonce} */
+SELECT max(created_at) AS last_created_at
+FROM dwh_box.fact_ka
+WHERE city = '{clean_city}'
+  AND status = '{status}'
+  AND customer_id = {customer_id}
+  AND {d_clause}
+"""
             query_settings = {"use_query_cache": 0}
             if hasattr(ch_client, "query_df"):
                 v_df = ch_client.query_df(verify_sql, settings=query_settings)
