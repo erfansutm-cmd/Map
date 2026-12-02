@@ -981,81 +981,32 @@
       <!-- Results Area -->
       <div id="incResultsArea" style="display:none">
         
-        <!-- Executive KPI Comparison Grid -->
-        <div class="inc-kpi-grid">
-          
-          <!-- Card 1: Selected Zone Rides -->
-          <div class="inc-kpi-card highlight-border-blue">
-            <div class="inc-kpi-header">
-              <span class="inc-kpi-title">RIDES IN SELECTED ZONE</span>
-              <span class="inc-kpi-tag blue">Incentive Target</span>
+        <!-- Target Zone Hexagons & Activity Map -->
+        <div class="inc-card inc-map-card" id="incPlanMapCard">
+          <div class="inc-card-header" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:12px 18px;border-bottom:1px solid #e2e8f0;background:#f8fafc;">
+            <div>
+              <h3 class="inc-card-title" style="margin:0 0 2px 0;display:flex;align-items:center;gap:8px">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon><line x1="8" y1="2" x2="8" y2="18"></line><line x1="16" y1="6" x2="16" y2="22"></line></svg>
+                Incentive Zone Target Hexagons &amp; Activity Map
+              </h3>
+              <p class="inc-card-desc" style="margin:0;font-size:11.5px">
+                Target incentive hexagons color-coded by ride density with outer perimeter boundary. Click any cell to view rides breakdown.
+              </p>
             </div>
-            <div class="inc-kpi-main-val" id="incValZoneTotalRides">0</div>
-            <div class="inc-kpi-sub-breakdown">
-              <div class="inc-kpi-sub-row">
-                <span class="dot exp-dot"></span>
-                <span>Experiment: <b id="incValExpZoneRides">0</b> rides</span>
-                <span id="incValExpDominanceBadge" class="inc-delta-pill blue">0%</span>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <div class="inc-map-legend" style="display:flex;align-items:center;gap:10px;font-size:11.5px;font-weight:600;background:#ffffff;padding:5px 12px;border-radius:6px;border:1px solid #cbd5e1;">
+                <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:#ef4444;display:inline-block"></span> High (&gt;50)</span>
+                <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:#f59e0b;display:inline-block"></span> Medium (15-50)</span>
+                <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:#3b82f6;display:inline-block"></span> Low (&lt;15)</span>
+                <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:#94a3b8;display:inline-block"></span> Zero</span>
               </div>
-              <div class="inc-kpi-sub-row">
-                <span class="dot ctrl-dot"></span>
-                <span>Control: <b id="incValCtrlZoneRides">0</b> rides</span>
-                <span id="incValCtrlDominanceBadge" class="inc-delta-pill gray">0%</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Card 2: Whole City Total Rides -->
-          <div class="inc-kpi-card">
-            <div class="inc-kpi-header">
-              <span class="inc-kpi-title">RIDES IN WHOLE CITY</span>
-              <span class="inc-kpi-tag slate">Citywide Scope</span>
-            </div>
-            <div class="inc-kpi-main-val" id="incValCityTotalRides">0</div>
-            <div class="inc-kpi-sub-breakdown">
-              <div class="inc-kpi-sub-row">
-                <span>Zone Share of City: <b id="incValZoneCityShare">0.0%</b></span>
-              </div>
-              <div class="inc-kpi-sub-row">
-                <span>Exp: <b id="incValExpCityRides">0</b> &bull; Ctrl: <b id="incValCtrlCityRides">0</b></span>
-              </div>
+              <button type="button" id="btnIncMapFitBounds" class="btn-inc-secondary" style="padding:5px 10px;font-size:12px;display:inline-flex;align-items:center;gap:5px" title="Center on target zone">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 14 14"></polyline></svg>
+                Center Zone
+              </button>
             </div>
           </div>
-
-          <!-- Card 3: Zone Rides Uplift -->
-          <div class="inc-kpi-card highlight-border-green">
-            <div class="inc-kpi-header">
-              <span class="inc-kpi-title">ZONE RIDES UPLIFT</span>
-              <span class="inc-kpi-tag green">Experiment vs Control</span>
-            </div>
-            <div class="inc-kpi-main-val" id="incValZoneUpliftPct">+0.0%</div>
-            <div class="inc-kpi-sub-breakdown">
-              <div class="inc-kpi-sub-row">
-                <span>Rides Difference: <b id="incValZoneRidesDiff">+0</b> rides</span>
-              </div>
-              <div class="inc-kpi-sub-row">
-                <span>Zone Penetration: Exp <b id="incValExpPenetration">0%</b> vs Ctrl <b id="incValCtrlPenetration">0%</b></span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Card 4: Rides per Active Biker -->
-          <div class="inc-kpi-card">
-            <div class="inc-kpi-header">
-              <span class="inc-kpi-title">AVG RIDES / ACTIVE BIKER</span>
-              <span class="inc-kpi-tag amber">Biker Productivity</span>
-            </div>
-            <div class="inc-kpi-main-val" id="incValPerBikerUplift">+0.0%</div>
-            <div class="inc-kpi-sub-breakdown">
-              <div class="inc-kpi-sub-row">
-                <span>Exp in Zone: <b id="incValExpAvgZoneRides">0.0</b> rides/biker</span>
-              </div>
-              <div class="inc-kpi-sub-row">
-                <span>Ctrl in Zone: <b id="incValCtrlAvgZoneRides">0.0</b> rides/biker</span>
-              </div>
-            </div>
-          </div>
-
+          <div id="incPlanMap" style="width:100%;height:380px;background:#0b1120;position:relative;"></div>
         </div>
 
         <!-- Side-by-Side Experiment vs Control Comparison Matrix -->
@@ -1101,17 +1052,17 @@
             <table class="inc-table" id="incHexTable">
               <thead>
                 <tr>
-                  <th>#</th>
-                  <th>Hexagon ID</th>
-                  <th>Resolution</th>
-                  <th>Total Zone Rides</th>
-                  <th>Experiment Rides</th>
-                  <th>Control Rides</th>
-                  <th>Exp Share %</th>
-                  <th>Activity Status</th>
-                  <th>Mean Accept Duration</th>
-                  <th>Avg Biker Fare</th>
-                  <th>Avg Incentive</th>
+                  <th style="width:45px">#</th>
+                  <th style="width:180px">Hexagon ID</th>
+                  <th style="width:70px">Resolution</th>
+                  <th style="width:110px">Total Zone Rides</th>
+                  <th style="width:125px">Experiment Rides</th>
+                  <th style="width:110px">Control Rides</th>
+                  <th style="width:100px">Exp Share %</th>
+                  <th style="width:115px">Activity Status</th>
+                  <th style="width:110px">Mean Accept</th>
+                  <th style="width:110px">Avg Fare</th>
+                  <th style="width:110px">Avg Incentive</th>
                 </tr>
               </thead>
               <tbody id="incHexTableBody">
@@ -1146,15 +1097,15 @@
             <table class="inc-table" id="incBikersTable">
               <thead>
                 <tr>
-                  <th>#</th>
-                  <th>Biker ID</th>
-                  <th>Assigned Group</th>
-                  <th>Rides in Zone</th>
-                  <th>Total City Rides</th>
-                  <th>Zone Share %</th>
-                  <th>Total Biker Fare</th>
-                  <th>Total Incentive</th>
-                  <th>Status</th>
+                  <th style="width:45px">#</th>
+                  <th style="width:130px">Biker ID</th>
+                  <th style="width:130px">Assigned Group</th>
+                  <th style="width:105px">Rides in Zone</th>
+                  <th style="width:115px">Total City Rides</th>
+                  <th style="width:105px">Zone Share %</th>
+                  <th style="width:125px">Total Biker Fare</th>
+                  <th style="width:120px">Total Incentive</th>
+                  <th style="width:110px">Status</th>
                 </tr>
               </thead>
               <tbody id="incBikersTableBody">
@@ -1272,15 +1223,19 @@
         </div>
       </div>
 
-      <!-- Submit Button -->
-      <div style="margin-top:16px">
-        <button type="submit" id="btnInitLoadMap" class="btn-primary init-submit-btn">
+      <!-- Submit / Action Buttons -->
+      <div style="margin-top:16px;display:flex;gap:10px;align-items:center;">
+        <button type="submit" id="btnInitLoadMap" class="btn-primary init-submit-btn" style="flex:1">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" style="margin-right:8px">
             <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
             <line x1="8" y1="2" x2="8" y2="18"></line>
             <line x1="16" y1="6" x2="16" y2="22"></line>
           </svg>
           Get Data &amp; Open Map
+        </button>
+        <button type="button" id="btnInitGoToIncentive" class="btn-secondary" style="padding:12px 18px;font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:8px;background:#f8fafc;border:1.5px solid #cbd5e1;color:#1e293b;border-radius:8px;cursor:pointer;white-space:nowrap;transition:all 0.15s ease;" title="Directly open Zone Incentive Plan Evaluation">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+          Evaluate Incentive Plan
         </button>
       </div>
     </form>

@@ -3536,6 +3536,29 @@ body.map-only-mode .btn-exit-map-only {
   letter-spacing: 0.3px;
 }
 
+/* Tab View Containers */
+.tab-view-content {
+  display: none;
+}
+
+#hexmapView.tab-view-content.active {
+  display: flex !important;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  height: calc(100vh - 52px);
+  position: relative;
+  overflow: hidden;
+}
+
+#incentivePlanView.tab-view-content.active {
+  display: block !important;
+  flex: 1;
+  min-height: 0;
+  height: calc(100vh - 52px);
+  overflow-y: auto;
+}
+
 /* Incentive Plan View Container */
 .incentive-plan-view {
   background: #f8fafc;
@@ -3955,6 +3978,61 @@ body.map-only-mode .btn-exit-map-only {
   width: 100%;
   border-collapse: collapse;
   font-size: 12px;
+}
+
+/* Fixed Table Layouts to strictly prevent column jumping/resizing when filtering */
+#incBikersTable {
+  table-layout: fixed;
+  width: 100%;
+}
+
+#incBikersTable th,
+#incBikersTable td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#incHexTable {
+  table-layout: fixed;
+  width: 100%;
+}
+
+#incHexTable th,
+#incHexTable td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inc-highlight-row {
+  background-color: #eff6ff !important;
+  font-weight: 700 !important;
+}
+
+.inc-highlight-row td {
+  background-color: #eff6ff !important;
+  font-weight: 700 !important;
+  color: #1e3a8a !important;
+  border-top: 1.5px solid #bfdbfe !important;
+  border-bottom: 1.5px solid #bfdbfe !important;
+}
+
+/* Incentive Zone Target Map Card */
+.inc-map-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  overflow: hidden;
+  margin-top: 18px;
+}
+
+#incPlanMap {
+  width: 100%;
+  height: 380px;
+  background: #0b1120;
+  position: relative;
 }
 
 .inc-table th {

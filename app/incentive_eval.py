@@ -53,23 +53,54 @@ def parse_hexagons_csv(content: Union[str, bytes]) -> List[str]:
 def parse_bikers_csv(content: Union[str, bytes]) -> List[str]:
     """
     Parse biker IDs from CSV content exported by the app or uploaded by user.
-    Handles headers like 'biker_id', 'biker', 'driver_id', 'courier_id', etc.
+    Handles headers like 'biker_request_id', 'biker_id', 'biker', 'driver_id', 'courier_id', etc.
+    Supports single-column or multi-column CSVs.
     """
     if isinstance(content, bytes):
         content = content.decode("utf-8", errors="replace")
 
+    content = content.strip()
+    if not content:
+        return []
+
     bikers = set()
-    reader = csv.reader(io.StringIO(content.strip()))
+    reader = csv.reader(io.StringIO(content))
+    header_checked = False
+    biker_col_idx = 0
+
+    known_headers = {
+        "biker_request_id", "biker_id", "biker", "driver_id", "courier_id",
+        "rider_id", "driver", "courier", "rider", "biker_req_id", "request_id",
+        "user_id", "id"
+    }
+
     for row in reader:
         if not row:
             continue
-        first_val = str(row[0]).strip()
-        if first_val.lower() in ("biker_id", "biker", "driver_id", "courier_id", "rider_id", "id", "driver"):
-            continue
+        if not header_checked:
+            header_checked = True
+            matched_idx = None
+            for idx, col in enumerate(row):
+                c_clean = str(col).strip().lower().replace(" ", "_")
+                if c_clean in known_headers:
+                    matched_idx = idx
+                    break
+            if matched_idx is not None:
+                biker_col_idx = matched_idx
+                continue
+            else:
+                first_clean = str(row[0]).strip().lower().replace(" ", "_")
+                if any(k in first_clean for k in ("biker", "driver", "courier", "rider", "request_id")):
+                    continue
 
-        # Non-empty biker ID
-        if first_val:
-            bikers.add(first_val)
+        if biker_col_idx < len(row):
+            val = str(row[biker_col_idx]).strip()
+            if val and val.lower() not in known_headers:
+                bikers.add(val)
+        elif len(row) > 0:
+            val = str(row[0]).strip()
+            if val and val.lower() not in known_headers:
+                bikers.add(val)
 
     return sorted(bikers)
 
@@ -277,9 +308,22 @@ def evaluate_incentive_plan(
         except Exception:
             pass
 
+        boundary_coords: List[List[float]] = []
+        center_coord: List[float] = [0.0, 0.0]
+        try:
+            boundary_raw = h3.cell_to_boundary(h_id)
+            boundary_coords = [[round(p[0], 6), round(p[1], 6)] for p in boundary_raw]
+            c_latlng = h3.cell_to_latlng(h_id)
+            center_coord = [round(c_latlng[0], 6), round(c_latlng[1], 6)]
+        except Exception:
+            pass
+
         hex_stats_list.append({
             "hex_id": h_id,
             "resolution": res,
+            "boundary": boundary_coords,
+            "ring": boundary_coords,
+            "center": center_coord,
             "total_rides": tot_h_rides,
             "experiment_rides": exp_h_rides,
             "control_rides": ctrl_h_rides,

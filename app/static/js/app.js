@@ -133,6 +133,11 @@ document.addEventListener('DOMContentLoaded', () => {
   initBikerCalendarUI();
   probeVoyagerApiKey();
   initSessionDialog();
+
+  window.addEventListener('resize', () => {
+    if (map) map.invalidateSize();
+    if (incPlanMap) incPlanMap.invalidateSize();
+  });
 });
 
 function initMap() {
@@ -1255,10 +1260,34 @@ function initSessionDialog() {
     updateCalendarTriggerLabel();
 
     modal.classList.remove('open');
+    setTimeout(() => { if (map) map.invalidateSize(); }, 60);
+    setTimeout(() => { if (map) map.invalidateSize(); }, 350);
 
     // Fetch city fleet data and open map
     loadCityData(state.city, true);
   });
+
+  const btnInitGoToIncentive = document.getElementById('btnInitGoToIncentive');
+  if (btnInitGoToIncentive) {
+    btnInitGoToIncentive.addEventListener('click', (e) => {
+      e.preventDefault();
+      modal.classList.remove('open');
+      const targetCity = (currentChosenCity || state.city || 'isfahan').trim();
+      state.city = targetCity;
+      const targetDate = initCalState.endDate || initCalState.startDate || state.endDate || '2026-11-05';
+
+      const cityInp = document.getElementById('cityInput');
+      if (cityInp) cityInp.value = targetCity;
+      const incCityInput = document.getElementById('incPlanCity');
+      if (incCityInput) incCityInput.value = targetCity;
+      const incDateInput = document.getElementById('incPlanDate');
+      if (incDateInput) incDateInput.value = targetDate;
+
+      if (typeof switchMainTab === 'function') {
+        switchMainTab('incentivePlan');
+      }
+    });
+  }
 
   if (btnOpenModal) {
     btnOpenModal.addEventListener('click', (e) => {
@@ -1301,6 +1330,8 @@ function initSessionDialog() {
   if (btnClose) {
     btnClose.addEventListener('click', () => {
       modal.classList.remove('open');
+      setTimeout(() => { if (map) map.invalidateSize(); }, 60);
+      setTimeout(() => { if (map) map.invalidateSize(); }, 350);
       if (!state.data) {
         loadCityData(state.city || 'isfahan', true);
       }
@@ -4747,6 +4778,12 @@ function showLoading(show, message = 'Loading...') {
 // ==========================================================================
 let currentIncentiveData = null;
 let currentHexFilter = 'all';
+let incPlanMap = null;
+let incPlanHexLayer = null;
+let incPlanBorderLayer = null;
+
+// Global Tab Switching function
+let switchMainTab = function(tabName) {};
 
 function setupIncentivePlanTab() {
   const tabBtnHexMap = document.getElementById('tabBtnHexMap');
@@ -4756,19 +4793,22 @@ function setupIncentivePlanTab() {
 
   if (!tabBtnHexMap || !tabBtnIncentivePlan || !hexmapView || !incentivePlanView) return;
 
-  function switchMainTab(tabName) {
+  switchMainTab = function(tabName) {
     if (tabName === 'hexmap') {
       tabBtnHexMap.classList.add('active');
       tabBtnIncentivePlan.classList.remove('active');
-      hexmapView.style.display = 'block';
+      hexmapView.classList.add('active');
+      hexmapView.style.display = 'flex';
+      incentivePlanView.classList.remove('active');
       incentivePlanView.style.display = 'none';
-      setTimeout(() => {
-        if (map) map.invalidateSize();
-      }, 50);
+      setTimeout(() => { if (map) map.invalidateSize(); }, 60);
+      setTimeout(() => { if (map) map.invalidateSize(); }, 300);
     } else {
       tabBtnIncentivePlan.classList.add('active');
       tabBtnHexMap.classList.remove('active');
+      hexmapView.classList.remove('active');
       hexmapView.style.display = 'none';
+      incentivePlanView.classList.add('active');
       incentivePlanView.style.display = 'block';
 
       // Sync city from state if available
@@ -4785,11 +4825,13 @@ function setupIncentivePlanTab() {
       // Default date to today if empty
       const dateInput = document.getElementById('incPlanDate');
       if (dateInput && !dateInput.value) {
-        const todayStr = new Date().toISOString().split('T')[0];
-        dateInput.value = todayStr;
+        dateInput.value = state.endDate || '2026-11-05';
       }
+
+      setTimeout(() => { if (incPlanMap) incPlanMap.invalidateSize(); }, 60);
+      setTimeout(() => { if (incPlanMap) incPlanMap.invalidateSize(); }, 300);
     }
-  }
+  };
 
   tabBtnHexMap.addEventListener('click', () => switchMainTab('hexmap'));
   tabBtnIncentivePlan.addEventListener('click', () => switchMainTab('incentivePlan'));
@@ -4901,6 +4943,9 @@ function setupIncentivePlanTab() {
       chip.classList.add('active');
       currentHexFilter = chip.dataset.hexFilter || 'all';
       renderIncentiveHexagonsTable(currentHexFilter);
+      if (currentIncentiveData) {
+        renderIncentiveMap(currentIncentiveData, currentHexFilter);
+      }
     });
   });
 
@@ -4982,6 +5027,147 @@ async function runIncentivePlanEvaluation() {
   }
 }
 
+function initIncentivePlanMap() {
+  const container = document.getElementById('incPlanMap');
+  if (!container || incPlanMap) return;
+
+  incPlanMap = L.map('incPlanMap', {
+    zoomControl: false,
+    preferCanvas: true,
+    doubleClickZoom: false
+  }).setView([32.6546, 51.6680], 12);
+
+  L.control.zoom({ position: 'bottomright' }).addTo(incPlanMap);
+  createTileLayer('voyager').addTo(incPlanMap);
+
+  incPlanHexLayer = L.layerGroup().addTo(incPlanMap);
+  incPlanBorderLayer = L.layerGroup().addTo(incPlanMap);
+
+  const btnFit = document.getElementById('btnIncMapFitBounds');
+  if (btnFit) {
+    btnFit.addEventListener('click', () => {
+      fitIncentiveMapBounds();
+    });
+  }
+}
+
+function fitIncentiveMapBounds() {
+  if (!incPlanMap || !currentIncentiveData || !currentIncentiveData.hexagons) return;
+  const hexes = currentIncentiveData.hexagons;
+  const allCoords = [];
+  hexes.forEach(h => {
+    const coords = (h.ring && h.ring.length >= 3) ? h.ring : ((h.boundary && h.boundary.length >= 3) ? h.boundary : null);
+    if (coords) {
+      coords.forEach(pt => allCoords.push(pt));
+    } else if (h.center && h.center[0] && h.center[1]) {
+      allCoords.push(h.center);
+    }
+  });
+
+  if (allCoords.length > 0) {
+    incPlanMap.fitBounds(L.latLngBounds(allCoords), { padding: [35, 35], maxZoom: 15 });
+  }
+}
+
+function renderIncentiveMap(data, tierFilter = 'all') {
+  initIncentivePlanMap();
+  if (!incPlanMap || !data || !data.hexagons) return;
+
+  incPlanHexLayer.clearLayers();
+  incPlanBorderLayer.clearLayers();
+
+  const hexes = data.hexagons;
+  const allCoords = [];
+  const targetHexItems = [];
+
+  const tierColors = {
+    high: '#ef4444',
+    medium: '#f59e0b',
+    low: '#3b82f6',
+    zero: '#94a3b8'
+  };
+
+  hexes.forEach(h => {
+    const coords = (h.ring && h.ring.length >= 3) ? h.ring : ((h.boundary && h.boundary.length >= 3) ? h.boundary : null);
+    if (!coords) return;
+
+    targetHexItems.push({ h: h });
+    coords.forEach(pt => allCoords.push(pt));
+
+    const tier = h.activity_tier || (h.total_rides >= 50 ? 'high' : (h.total_rides >= 15 ? 'medium' : (h.total_rides > 0 ? 'low' : 'zero')));
+    const isFiltered = (tierFilter !== 'all' && tier !== tierFilter);
+    const fillColor = tierColors[tier] || tierColors.zero;
+
+    const poly = L.polygon(coords, {
+      stroke: true,
+      color: '#ffffff',
+      weight: 1.2,
+      fillColor: fillColor,
+      fillOpacity: isFiltered ? 0.08 : 0.55,
+      opacity: isFiltered ? 0.2 : 0.9,
+    });
+
+    const expShare = h.experiment_share_pct != null ? h.experiment_share_pct : 0;
+    const tooltipContent = `
+      <div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;font-size:12px;line-height:1.5;min-width:170px">
+        <div style="font-family:monospace;font-weight:700;color:#0f172a;font-size:12.5px;margin-bottom:4px">${h.hex_id}</div>
+        <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:2px">
+          <span style="color:#64748b">Total Zone Rides:</span>
+          <strong style="color:#0f172a">${(h.total_rides || 0).toLocaleString()}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:2px">
+          <span style="color:#2563eb">Experiment Rides:</span>
+          <strong style="color:#2563eb">${(h.experiment_rides || 0).toLocaleString()} (${expShare}%)</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:4px">
+          <span style="color:#64748b">Control Rides:</span>
+          <strong style="color:#475569">${(h.control_rides || 0).toLocaleString()}</strong>
+        </div>
+        <div style="margin-top:4px;padding-top:4px;border-top:1px solid #f1f5f9;display:flex;justify-content:space-between;align-items:center">
+          <span class="tier-badge ${tier}">${h.activity_label || tier.toUpperCase()}</span>
+          <span style="font-size:11px;color:#94a3b8">Res ${h.resolution || 8}</span>
+        </div>
+      </div>
+    `;
+
+    poly.bindTooltip(tooltipContent, {
+      direction: 'top',
+      sticky: true,
+      className: 'inc-map-tooltip'
+    });
+
+    poly.addTo(incPlanHexLayer);
+  });
+
+  // Dissolve and draw outer perimeter boundary using computeOuterBoundaries
+  if (targetHexItems.length > 0 && typeof computeOuterBoundaries === 'function') {
+    const outerRings = computeOuterBoundaries(targetHexItems);
+    outerRings.forEach(ring => {
+      if (ring && ring.length >= 3) {
+        L.polygon(ring, {
+          color: '#0f172a',
+          weight: 3.5,
+          fill: false,
+          opacity: 0.95,
+          lineCap: 'round',
+          lineJoin: 'round',
+          interactive: false,
+        }).addTo(incPlanBorderLayer);
+      }
+    });
+  }
+
+  // Invalidate size and fit bounds
+  setTimeout(() => {
+    if (incPlanMap) {
+      incPlanMap.invalidateSize();
+      if (allCoords.length > 0) {
+        incPlanMap.fitBounds(L.latLngBounds(allCoords), { padding: [35, 35], maxZoom: 15 });
+      }
+    }
+  }, 100);
+}
+
 function renderIncentiveEvaluationResults(data) {
   if (!data || !data.summary) return;
 
@@ -4990,39 +5176,8 @@ function renderIncentiveEvaluationResults(data) {
   const ctrl = sum.control || {};
   const comp = sum.comparison || {};
 
-  // Card 1: Zone Rides
-  document.getElementById('incValZoneTotalRides').textContent = data.total_zone_orders.toLocaleString();
-  document.getElementById('incValExpZoneRides').textContent = exp.zone_rides.toLocaleString();
-  document.getElementById('incValCtrlZoneRides').textContent = ctrl.zone_rides.toLocaleString();
-  document.getElementById('incValExpDominanceBadge').textContent = `${comp.experiment_zone_dominance_pct}% share`;
-  const ctrlShare = data.total_zone_orders > 0 ? (ctrl.zone_rides / data.total_zone_orders * 100).toFixed(1) : 0;
-  document.getElementById('incValCtrlDominanceBadge').textContent = `${ctrlShare}% share`;
-
-  // Card 2: Citywide Rides
-  document.getElementById('incValCityTotalRides').textContent = data.total_city_orders.toLocaleString();
-  document.getElementById('incValZoneCityShare').textContent = `${data.zone_citywide_share_pct}%`;
-  document.getElementById('incValExpCityRides').textContent = exp.city_total_rides.toLocaleString();
-  document.getElementById('incValCtrlCityRides').textContent = ctrl.city_total_rides.toLocaleString();
-
-  // Card 3: Zone Rides Uplift
-  const zoneUplift = comp.zone_rides_uplift_pct || 0;
-  const upliftEl = document.getElementById('incValZoneUpliftPct');
-  upliftEl.textContent = `${zoneUplift >= 0 ? '+' : ''}${zoneUplift.toFixed(1)}%`;
-  upliftEl.style.color = zoneUplift >= 0 ? '#10b981' : '#ef4444';
-
-  const diffVal = comp.zone_rides_diff || 0;
-  document.getElementById('incValZoneRidesDiff').textContent = `${diffVal >= 0 ? '+' : ''}${diffVal.toLocaleString()}`;
-  document.getElementById('incValExpPenetration').textContent = `${exp.zone_penetration_pct}%`;
-  document.getElementById('incValCtrlPenetration').textContent = `${ctrl.zone_penetration_pct}%`;
-
-  // Card 4: Avg Rides / Active Biker
-  const perBikerUplift = comp.rides_per_biker_uplift_pct || 0;
-  const perBikerEl = document.getElementById('incValPerBikerUplift');
-  perBikerEl.textContent = `${perBikerUplift >= 0 ? '+' : ''}${perBikerUplift.toFixed(1)}%`;
-  perBikerEl.style.color = perBikerUplift >= 0 ? '#10b981' : '#ef4444';
-
-  document.getElementById('incValExpAvgZoneRides').textContent = exp.avg_zone_rides_per_active_biker.toFixed(2);
-  document.getElementById('incValCtrlAvgZoneRides').textContent = ctrl.avg_zone_rides_per_active_biker.toFixed(2);
+  // Render Interactive Target Zone Map
+  renderIncentiveMap(data, currentHexFilter);
 
   // Render Side-by-Side Comparison Matrix Table
   renderComparisonTable(exp, ctrl, comp);
@@ -5059,7 +5214,7 @@ function renderComparisonTable(exp, ctrl, comp) {
     },
     {
       metric: '<b>Rides in Selected Zone (Target Hexagons)</b>',
-      exp: `<b style="color:#2563eb;font-size:13px">${exp.zone_rides.toLocaleString()}</b>`,
+      exp: `<b style="color:#2563eb;font-size:13.5px">${exp.zone_rides.toLocaleString()}</b>`,
       ctrl: `<b>${ctrl.zone_rides.toLocaleString()}</b>`,
       delta: `<b style="color:${comp.zone_rides_uplift_pct >= 0 ? '#166534' : '#dc2626'}">${comp.zone_rides_diff >= 0 ? '+' : ''}${comp.zone_rides_diff.toLocaleString()} rides (${comp.zone_rides_uplift_pct >= 0 ? '+' : ''}${comp.zone_rides_uplift_pct}%)</b>`,
     },
@@ -5070,16 +5225,18 @@ function renderComparisonTable(exp, ctrl, comp) {
       delta: `<b style="color:${comp.zone_share_delta_pct >= 0 ? '#166534' : '#dc2626'}">${comp.zone_share_delta_pct >= 0 ? '+' : ''}${comp.zone_share_delta_pct}% pts</b>`,
     },
     {
-      metric: 'Avg Zone Rides per Active Biker',
-      exp: `<b>${exp.avg_zone_rides_per_active_biker.toFixed(2)}</b>`,
-      ctrl: `<b>${ctrl.avg_zone_rides_per_active_biker.toFixed(2)}</b>`,
-      delta: `<b style="color:${comp.rides_per_biker_uplift_pct >= 0 ? '#166534' : '#dc2626'}">${comp.rides_per_biker_uplift_pct >= 0 ? '+' : ''}${comp.rides_per_biker_uplift_pct}% uplift</b>`,
+      metric: '<b style="font-size:13px;color:#1e40af">Avg Zone Rides per Active Biker</b>',
+      exp: `<b style="font-size:14px;color:#2563eb">${exp.avg_zone_rides_per_active_biker.toFixed(2)}</b>`,
+      ctrl: `<b style="font-size:14px;color:#334155">${ctrl.avg_zone_rides_per_active_biker.toFixed(2)}</b>`,
+      delta: `<b style="font-size:13.5px;color:${comp.rides_per_biker_uplift_pct >= 0 ? '#166534' : '#dc2626'}">${comp.rides_per_biker_uplift_pct >= 0 ? '+' : ''}${comp.rides_per_biker_uplift_pct}% uplift</b>`,
+      highlight: true,
     },
     {
-      metric: 'Avg City Rides per Active Biker',
-      exp: `${exp.avg_city_rides_per_active_biker.toFixed(2)}`,
-      ctrl: `${ctrl.avg_city_rides_per_active_biker.toFixed(2)}`,
-      delta: `${(exp.avg_city_rides_per_active_biker - ctrl.avg_city_rides_per_active_biker).toFixed(2)}`,
+      metric: '<b style="font-size:13px;color:#1e40af">Avg City Rides per Active Biker</b>',
+      exp: `<b style="font-size:14px;color:#2563eb">${exp.avg_city_rides_per_active_biker.toFixed(2)}</b>`,
+      ctrl: `<b style="font-size:14px;color:#334155">${ctrl.avg_city_rides_per_active_biker.toFixed(2)}</b>`,
+      delta: `<b style="font-size:13.5px;color:#1e293b">${(exp.avg_city_rides_per_active_biker - ctrl.avg_city_rides_per_active_biker >= 0 ? '+' : '')}${(exp.avg_city_rides_per_active_biker - ctrl.avg_city_rides_per_active_biker).toFixed(2)}</b>`,
+      highlight: true,
     },
     {
       metric: 'Bikers Who Served Selected Zone',
@@ -5108,11 +5265,11 @@ function renderComparisonTable(exp, ctrl, comp) {
   ];
 
   tbody.innerHTML = rows.map(r => `
-    <tr>
+    <tr class="${r.highlight ? 'inc-highlight-row' : ''}">
       <td>${r.metric}</td>
-      <td style="background:#f8faff">${r.exp}</td>
-      <td style="background:#fafafa">${r.ctrl}</td>
-      <td style="background:#f9fefb">${r.delta}</td>
+      <td style="background:${r.highlight ? '#eff6ff' : '#f8faff'}">${r.exp}</td>
+      <td style="background:${r.highlight ? '#eff6ff' : '#fafafa'}">${r.ctrl}</td>
+      <td style="background:${r.highlight ? '#eff6ff' : '#f9fefb'}">${r.delta}</td>
     </tr>
   `).join('');
 }

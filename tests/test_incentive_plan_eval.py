@@ -32,7 +32,7 @@ class TestIncentivePlanEvaluation(unittest.TestCase):
         self.assertIn("882c1664c9fffff", hexes)
 
     def test_parse_bikers_csv(self):
-        """Verify parsing biker IDs from app export CSV."""
+        """Verify parsing biker IDs from app export CSV and custom CSVs with biker_request_id."""
         csv_data = """biker_id,total_rides_in_period,total_rides_in_boundary,percentage_of_rides_in_boundary
 5001,20,12,60.0
 5002,15,3,20.0
@@ -41,6 +41,20 @@ class TestIncentivePlanEvaluation(unittest.TestCase):
         bikers = parse_bikers_csv(csv_data)
         self.assertEqual(len(bikers), 3)
         self.assertEqual(bikers, ["5001", "5002", "5003"])
+
+        # Test biker_request_id header
+        csv_biker_req = """order_id,biker_request_id,status
+ORD-1,8001,DELIVERED
+ORD-2,8002,DELIVERED
+ORD-3,8003,DELIVERED
+"""
+        bikers_req = parse_bikers_csv(csv_biker_req)
+        self.assertEqual(len(bikers_req), 3)
+        self.assertEqual(bikers_req, ["8001", "8002", "8003"])
+
+        # Test single column biker_request_id
+        csv_single = "biker_request_id\n9001\n9002\n"
+        self.assertEqual(parse_bikers_csv(csv_single), ["9001", "9002"])
 
     def test_evaluate_incentive_plan_metrics(self):
         """Verify evaluation correctly computes city rides + zone rides for Exp vs Ctrl groups."""
