@@ -275,10 +275,16 @@ def fetch_orders(
         min_d = missing_dates[0]
         max_d = missing_dates[-1]
 
-        # Contiguous range check
+        # Contiguous range check - strictly filter single dates without taking rolling 24 hr windows
         contiguous_dates = get_dates_between(min_d, max_d)
         if len(missing_dates) == 1:
-            date_clause = f"created_date = toDate('{missing_dates[0]}')"
+            target_d = missing_dates[0]
+            from datetime import date as dt_date
+            today_str = dt_date.today().strftime("%Y-%m-%d")
+            if target_d == today_str or str(target_d).lower() == "today":
+                date_clause = f"(created_date = today() OR created_date = toDate('{target_d}'))"
+            else:
+                date_clause = f"created_date = toDate('{target_d}')"
         elif len(contiguous_dates) == len(missing_dates):
             date_clause = f"created_date >= toDate('{min_d}') AND created_date <= toDate('{max_d}')"
         else:
@@ -365,6 +371,45 @@ LIMIT 1 BY order_id
                     result = client.query(sql_fallback)
                 raw_df = pd.DataFrame(result.result_rows, columns=result.column_names)
 
+            if len(raw_df) > 0 and "created_date" in raw_df.columns:
+                raw_df["created_date"] = max_d
+
+        # Check latest order timestamp directly from dwh_box.fact_ka for cache verification
+        last_created_at = None
+        try:
+            check_sql = f"""
+/* check_cache_nonce: {q_nonce} */
+SELECT
+    max(created_at) AS last_created_at
+FROM dwh_box.fact_ka
+WHERE {date_clause}
+"""
+            if hasattr(client, "query_df"):
+                try:
+                    chk_df = client.query_df(check_sql, settings=query_settings)
+                    if len(chk_df) > 0 and "last_created_at" in chk_df.columns:
+                        v = chk_df["last_created_at"].iloc[0]
+                        if v is not None and str(v).strip() and str(v).lower() != "nat":
+                            last_created_at = str(v).strip()
+                except Exception:
+                    pass
+            else:
+                try:
+                    chk_res = client.query(check_sql, settings=query_settings)
+                    if chk_res and chk_res.result_rows and chk_res.result_rows[0]:
+                        v = chk_res.result_rows[0][0]
+                        if v is not None and str(v).strip():
+                            last_created_at = str(v).strip()
+                except Exception:
+                    pass
+        except Exception:
+            pass
+
+        if not last_created_at and len(raw_df) > 0 and "created_at" in raw_df.columns:
+            m = raw_df["created_at"].dropna().max()
+            if m is not None:
+                last_created_at = str(m).strip()
+
             if len(raw_df) > 0 and "created_date" not in raw_df.columns:
                 raw_df["created_date"] = max_d
 
@@ -408,7 +453,10 @@ LIMIT 1 BY order_id
                 QUERIED_DATES.add((clean_city, status, customer_id, d))
 
         if not use_cache:
-            data_source_label = f"ClickHouse Live Uncached ({len(raw_df)} orders fetched)"
+            if last_created_at:
+                data_source_label = f"ClickHouse Live Uncached ({len(raw_df)} orders | latest: {last_created_at})"
+            else:
+                data_source_label = f"ClickHouse Live Uncached ({len(raw_df)} orders fetched)"
         elif force_refresh:
             data_source_label = f"ClickHouse Live Refreshed ({len(raw_df)} orders fetched for {len(missing_dates)} days)"
         elif len(missing_dates) < len(all_target_dates):
@@ -418,6 +466,7 @@ LIMIT 1 BY order_id
             data_source_label = f"ClickHouse Live ({len(raw_df)} orders fetched for {len(missing_dates)} days)"
     else:
         data_source_label = f"⚡ File & Memory Cached ({len(all_target_dates)} days cached)"
+        last_created_at = None
 
     if not use_cache:
         target_full_df = raw_df.copy()
@@ -450,6 +499,21 @@ LIMIT 1 BY order_id
         filtered_df = target_full_df[target_full_df["created_date"].isin(selected_dates)].copy()
     else:
         filtered_df = target_full_df
+
+    if not last_created_at and "created_at" in filtered_df.columns and len(filtered_df) > 0:
+        try:
+            m = filtered_df["created_at"].dropna().max()
+            if m is not None and str(m).strip() and str(m).lower() != "nat":
+                last_created_at = str(m).strip()
+        except Exception:
+            pass
+
+    if last_created_at:
+        try:
+            filtered_df.attrs["last_created_at"] = str(last_created_at)
+            target_full_df.attrs["last_created_at"] = str(last_created_at)
+        except Exception:
+            pass
 
     return filtered_df, data_source_label, daily_breakdown, all_target_dates
 

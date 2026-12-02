@@ -157,12 +157,28 @@ def generate_fallback_orders(
         if "order_id" in full_df.columns:
             full_df = full_df.drop_duplicates(subset=["order_id"]).copy()
 
-        data_source = f"Dataset Engine (Uncached fresh generation for {len(all_dates)} days)"
+        max_created_at = None
+        if "created_at" in full_df.columns and len(full_df) > 0:
+            m = full_df["created_at"].dropna().max()
+            if m is not None and str(m).strip() and str(m).lower() != "nat":
+                max_created_at = str(m).strip()
+
+        if max_created_at:
+            data_source = f"Dataset Engine (Uncached fresh generation | latest: {max_created_at})"
+        else:
+            data_source = f"Dataset Engine (Uncached fresh generation for {len(all_dates)} days)"
+
         daily = compute_daily_breakdown(full_df, all_dates, threshold)
         if selected_dates and len(selected_dates) < len(all_dates):
             filtered = full_df[full_df["created_date"].isin(selected_dates)].copy()
         else:
             filtered = full_df
+
+        if max_created_at:
+            try:
+                filtered.attrs["last_created_at"] = max_created_at
+            except Exception:
+                pass
         return filtered, data_source, daily, all_dates
 
     if force_refresh:
@@ -1033,7 +1049,44 @@ def evaluate_incentive_plan_endpoint(payload: Dict[str, Any], response: Response
         date=target_date,
         layer=layer,
     )
+
+    last_created_at = getattr(df, "attrs", {}).get("last_created_at", None)
+    if not last_created_at and "created_at" in df.columns and len(df) > 0:
+        try:
+            m = df["created_at"].dropna().max()
+            if m is not None and str(m).strip() and str(m).lower() != "nat":
+                last_created_at = str(m).strip()
+        except Exception:
+            pass
+
+    # Direct ClickHouse query to verify live table max(created_at) for this exact date
+    try:
+        from app.data_source import try_get_clickhouse_client
+        ch_client, _ = try_get_clickhouse_client(force_refresh=True)
+        if ch_client is not None:
+            from datetime import date as dt_date
+            today_str = dt_date.today().strftime("%Y-%m-%d")
+            d_clause = "created_date = today()" if (target_date == today_str or target_date.lower() == "today") else f"created_date = toDate('{target_date}')"
+            q_nonce = f"{time.time_ns()}"
+            verify_sql = f"/* verify_cache_nonce: {q_nonce} */ SELECT max(created_at) AS last_created_at FROM dwh_box.fact_ka WHERE {d_clause}"
+            query_settings = {"use_query_cache": 0}
+            if hasattr(ch_client, "query_df"):
+                v_df = ch_client.query_df(verify_sql, settings=query_settings)
+                if len(v_df) > 0 and "last_created_at" in v_df.columns:
+                    val = v_df["last_created_at"].iloc[0]
+                    if val is not None and str(val).strip() and str(val).lower() != "nat":
+                        last_created_at = str(val).strip()
+            else:
+                v_res = ch_client.query(verify_sql, settings=query_settings)
+                if v_res and v_res.result_rows and v_res.result_rows[0]:
+                    val = v_res.result_rows[0][0]
+                    if val is not None and str(val).strip():
+                        last_created_at = str(val).strip()
+    except Exception:
+        pass
+
     results["data_source"] = data_source_label
+    results["last_created_at"] = last_created_at
     return results
 
 

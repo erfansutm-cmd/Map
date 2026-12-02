@@ -200,6 +200,9 @@ ORD-3,8003,DELIVERED
         self.assertIn("summary", data)
         self.assertIn("hexagons", data)
         self.assertIn("bikers", data)
+        self.assertIn("data_source", data)
+        self.assertIn("last_created_at", data)
+        self.assertIsNotNone(data["last_created_at"])
 
         # Test CSV export
         res_csv = self.client.post("/api/incentive-plan/export-csv", json={"evaluation": data})
@@ -236,6 +239,23 @@ ORD-3,8003,DELIVERED
         self.assertEqual(results["total_city_orders"], 2)
         self.assertEqual(results["total_zone_orders"], 2)
         self.assertEqual(results["summary"]["experiment"]["zone_rides"], 2)
+
+    def test_single_date_query_and_last_created_at(self):
+        """Verify that single-day queries extract and provide last_created_at for cache verification."""
+        from datetime import date as dt_date
+        today_str = dt_date.today().strftime("%Y-%m-%d")
+
+        payload = {
+            "city": "isfahan",
+            "date": today_str,
+            "hexagons_csv": "882c1664cbfffff\n",
+            "experiment_bikers_csv": "5001\n",
+        }
+        res = self.client.post("/api/incentive-plan/evaluate", json=payload)
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertIn("last_created_at", data)
+        self.assertEqual(data["date"], today_str)
 
 
 if __name__ == "__main__":

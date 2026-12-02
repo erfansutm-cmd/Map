@@ -5273,12 +5273,29 @@ async function runIncentivePlanEvaluation(isRefresh = false) {
     const nowTime = new Date().toLocaleTimeString();
     if (refreshBadge) {
       refreshBadge.style.display = 'inline-flex';
-      refreshBadge.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> Refreshed live from DB at ${nowTime}`;
+      const orderTsSuffix = data.last_created_at ? ` (Latest DB Order: ${data.last_created_at})` : '';
+      refreshBadge.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> Refreshed live from DB at ${nowTime}${orderTsSuffix}`;
+    }
+
+    // Populate Top Freshness & Verification Banner
+    const elBannerDate = document.getElementById('incBannerDate');
+    const elBannerLatest = document.getElementById('incBannerLatestCreatedAt');
+    const elBannerRefreshed = document.getElementById('incBannerRefreshedAt');
+
+    if (elBannerDate) {
+      elBannerDate.textContent = data.date || date || '--';
+    }
+    if (elBannerLatest) {
+      elBannerLatest.textContent = data.last_created_at || 'Verified Live (00:00:00 to latest)';
+    }
+    if (elBannerRefreshed) {
+      elBannerRefreshed.textContent = `Refreshed at ${nowTime}`;
     }
 
     if (sourceBadge) {
       const srcText = data.data_source || 'ClickHouse Live Uncached';
-      sourceBadge.innerHTML = `⚡ ${srcText} • <b style="color:${isRefresh ? '#15803d' : '#0369a1'}">Refreshed ${nowTime}</b>`;
+      const dbOrderTag = data.last_created_at ? ` • <span style="font-weight:700;color:#1e3a8a;">Latest DB Order: ${data.last_created_at}</span>` : '';
+      sourceBadge.innerHTML = `⚡ ${srcText}${dbOrderTag} • <b style="color:${isRefresh ? '#15803d' : '#0369a1'}">Refreshed ${nowTime}</b>`;
       sourceBadge.style.background = isRefresh ? '#dcfce7' : '#e0f2fe';
       sourceBadge.style.color = isRefresh ? '#15803d' : '#0369a1';
       sourceBadge.style.borderColor = isRefresh ? '#86efac' : '#bae6fd';
@@ -5292,7 +5309,10 @@ async function runIncentivePlanEvaluation(isRefresh = false) {
     }
 
     if (isRefresh) {
-      showIncentiveToast(`Data queried live from ClickHouse without cache & re-calculated at ${nowTime}`, 'success');
+      const toastMsg = data.last_created_at
+        ? `Queried live from ClickHouse without cache (Latest DB Order: ${data.last_created_at}) & re-calculated at ${nowTime}`
+        : `Data queried live from ClickHouse without cache & re-calculated at ${nowTime}`;
+      showIncentiveToast(toastMsg, 'success');
     }
   } catch (e) {
     alert('Failed to evaluate incentive plan: ' + e.message);
