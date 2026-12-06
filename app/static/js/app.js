@@ -5299,7 +5299,7 @@ function setupIncentivePlanTab() {
 
   // Export buttons
   const btnExportAll = document.getElementById('btnExportIncentiveCsv');
-  const btnExportBikers = document.getElementById('btnExportBikersCsv');
+  const btnExportBikers = document.getElementById('btnExportIncBikersCsv');
   if (btnExportAll) btnExportAll.addEventListener('click', exportIncentiveEvaluationCsv);
   if (btnExportBikers) btnExportBikers.addEventListener('click', exportIncentiveBikersCsv);
 }
@@ -6326,19 +6326,79 @@ async function exportIncentiveEvaluationCsv() {
 
 function exportIncentiveBikersCsv() {
   if (!currentIncentiveData || !currentIncentiveData.bikers) {
-    alert('Please run the evaluation first.');
+    showIncentiveErrorAlert(
+      'Evaluation Required',
+      'Please run the Zone Incentive Plan evaluation first before exporting biker results.',
+      'Click the "Evaluate Zone Incentive Plan" button above to process rides.'
+    );
+    showIncentiveToast('Please run evaluation first', 'error');
     return;
   }
 
-  const lines = ['biker_id,group,is_active,has_zone_rides,city_total_rides,zone_rides,zone_share_pct,total_fare,total_incentive'];
-  currentIncentiveData.bikers.forEach(b => {
-    lines.push(`${b.biker_id},${b.group},${b.is_active},${b.has_zone_rides},${b.city_total_rides},${b.zone_rides},${b.zone_share_pct},${b.total_fare},${b.total_incentive}`);
+  const searchInput = document.getElementById('incBikerSearchInput');
+  const groupFilter = document.getElementById('incBikerGroupFilter');
+  const query = (searchInput ? searchInput.value.trim().toLowerCase() : '');
+  const grp = (groupFilter ? groupFilter.value : 'all');
+
+  const bikers = currentIncentiveData.bikers;
+  let targetBikers = bikers;
+
+  if (query || grp !== 'all') {
+    targetBikers = bikers.filter(b => {
+      if (query && !String(b.biker_id).toLowerCase().includes(query)) return false;
+      if (grp === 'experiment' && b.group !== 'experiment') return false;
+      if (grp === 'control' && b.group !== 'control') return false;
+      if (grp === 'zone_active' && b.zone_rides === 0) return false;
+      return true;
+    });
+  }
+
+  if (targetBikers.length === 0) {
+    showIncentiveToast('No bikers match the selected filter to export.', 'error');
+    return;
+  }
+
+  const city = (currentIncentiveData.city || 'fleet').toUpperCase();
+  const date = currentIncentiveData.date || 'date';
+
+  const lines = [
+    `# ZONE INCENTIVE EVALUATION - PER-BIKER PERFORMANCE REPORT`,
+    `# City: ${city}, Date: ${date}`,
+    `# Zone Definition: Rides with pickup source location in target hexagons`,
+    `# Standard Filters: customer_id=2, status=DELIVERED`,
+    `# Total Evaluated Bikers in Export: ${targetBikers.length} (Filter: ${grp})`,
+    ``,
+    `biker_id,group,status,is_active,has_zone_rides,zone_rides_source,city_total_rides,zone_share_pct,zone_fare_rial,zone_incentive_rial,total_fare_rial,total_incentive_rial`
+  ];
+
+  targetBikers.forEach(b => {
+    const isAct = b.is_active;
+    const hasZone = b.has_zone_rides;
+    const statusLabel = hasZone ? 'ACTIVE IN ZONE' : (isAct ? 'CITY ONLY' : 'INACTIVE');
+    const grpLabel = b.group === 'experiment' ? 'Experiment Group' : 'Control Group';
+    const zFare = b.zone_fare !== undefined ? b.zone_fare : b.total_fare;
+    const zInc = b.zone_incentive !== undefined ? b.zone_incentive : b.total_incentive;
+
+    lines.push([
+      `"${b.biker_id}"`,
+      `"${grpLabel}"`,
+      `"${statusLabel}"`,
+      isAct ? 'True' : 'False',
+      hasZone ? 'True' : 'False',
+      b.zone_rides || 0,
+      b.city_total_rides || 0,
+      `"${b.zone_share_pct || 0}%"`,
+      zFare || 0,
+      zInc || 0,
+      b.total_fare || 0,
+      b.total_incentive || 0
+    ].join(','));
   });
 
   const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
-  const city = currentIncentiveData.city || 'fleet';
-  const date = currentIncentiveData.date || 'date';
-  downloadBlob(blob, `bikers_eval_${city}_${date}.csv`);
+  const filterTag = grp !== 'all' ? `_${grp}` : '';
+  downloadBlob(blob, `bikers_eval_${city.toLowerCase()}_${date}${filterTag}.csv`);
+  showIncentiveToast(`Exported ${targetBikers.length} bikers to CSV successfully!`, 'success');
 }
 
 function downloadBlob(blob, filename) {
