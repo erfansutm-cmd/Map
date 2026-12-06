@@ -6,6 +6,7 @@ hexagon activity tiering (hot vs cold), per-biker view, and FastAPI endpoints.
 import unittest
 from fastapi.testclient import TestClient
 import pandas as pd
+import h3
 
 from app.main import app
 from app.incentive_eval import (
@@ -277,6 +278,60 @@ ORD-3,8003,DELIVERED
         self.assertEqual(results["total_city_orders"], 2)
         self.assertEqual(results["total_zone_orders"], 2)
         self.assertEqual(results["summary"]["experiment"]["zone_rides"], 2)
+
+    def test_rides_strictly_counted_by_source_in_hexagons(self):
+        """Verify that rides for each biker are strictly counted based on SOURCE being in the target hexagons."""
+        # Define two distinct hexagons
+        hex_zone = h3.latlng_to_cell(32.6546, 51.6680, 8)
+        hex_outside = h3.latlng_to_cell(32.7500, 51.7500, 8)
+        self.assertNotEqual(hex_zone, hex_outside)
+
+        df = pd.DataFrame({
+            "order_id": ["O1", "O2", "O3", "O4"],
+            "customer_id": [2, 2, 2, 2],
+            "status": ["DELIVERED", "DELIVERED", "DELIVERED", "DELIVERED"],
+            "biker_id": ["B_SRC_IN", "B_DST_IN", "B_BOTH_IN", "B_OUTSIDE"],
+            # O1: Source in zone, Dest outside -> biker B_SRC_IN
+            # O2: Source outside, Dest in zone -> biker B_DST_IN
+            # O3: Source in zone, Dest in zone -> biker B_BOTH_IN
+            # O4: Source outside, Dest outside -> biker B_OUTSIDE
+            "source_latitude": [32.6546, 32.7500, 32.6546, 32.7500],
+            "source_longitude": [51.6680, 51.7500, 51.6680, 51.7500],
+            "destination_latitude": [32.7500, 32.6546, 32.6546, 32.7500],
+            "destination_longitude": [51.7500, 51.6680, 51.6680, 51.7500],
+            "final_biker_fare": [50000, 50000, 40000, 45000],
+            "incentive": [5000, 0, 4000, 0],
+            "create_to_accept_contractual": [10.0, 12.0, 8.0, 15.0],
+        })
+
+        results = evaluate_incentive_plan(
+            df=df,
+            target_hexes=[hex_zone],
+            experiment_biker_ids=["B_SRC_IN", "B_DST_IN", "B_BOTH_IN", "B_OUTSIDE"],
+            city="isfahan",
+            date="2026-11-10",
+        )
+
+        biker_dict = {b["biker_id"]: b for b in results["bikers"]}
+
+        # B_SRC_IN has SOURCE in zone -> MUST have zone_rides == 1
+        self.assertEqual(biker_dict["B_SRC_IN"]["zone_rides"], 1)
+        self.assertEqual(biker_dict["B_SRC_IN"]["city_total_rides"], 1)
+
+        # B_DST_IN has SOURCE OUTSIDE zone (only destination in zone) -> MUST have zone_rides == 0
+        self.assertEqual(biker_dict["B_DST_IN"]["zone_rides"], 0)
+        self.assertEqual(biker_dict["B_DST_IN"]["city_total_rides"], 1)
+
+        # B_BOTH_IN has SOURCE in zone -> MUST have zone_rides == 1
+        self.assertEqual(biker_dict["B_BOTH_IN"]["zone_rides"], 1)
+        self.assertEqual(biker_dict["B_BOTH_IN"]["city_total_rides"], 1)
+
+        # B_OUTSIDE has SOURCE outside zone -> MUST have zone_rides == 0
+        self.assertEqual(biker_dict["B_OUTSIDE"]["zone_rides"], 0)
+        self.assertEqual(biker_dict["B_OUTSIDE"]["city_total_rides"], 1)
+
+        # Total zone orders in evaluation must be exactly 2 (O1 and O3)
+        self.assertEqual(results["total_zone_orders"], 2)
 
     def test_single_date_query_and_last_created_at(self):
         """Verify that single-day queries extract and provide last_created_at for cache verification."""

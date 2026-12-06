@@ -1286,7 +1286,7 @@
           <div class="inc-card-header">
             <div>
               <h3 class="inc-card-title">Per-Biker Performance View</h3>
-              <p class="inc-card-desc">Individual biker performance on the evaluation date comparing rides inside the zone vs total city rides</p>
+              <p class="inc-card-desc">Individual biker performance on the evaluation date. Zone rides strictly count orders whose <strong>pickup source location</strong> is inside the target hexagons.</p>
             </div>
             <div class="inc-biker-controls">
               <input type="text" id="incBikerSearchInput" class="inc-search-box" placeholder="Search Biker ID...">
@@ -1309,7 +1309,7 @@
                   <th style="width:45px">#</th>
                   <th style="width:130px">Biker ID</th>
                   <th style="width:130px">Assigned Group</th>
-                  <th style="width:105px">Rides in Zone</th>
+                  <th style="width:125px" title="Rides originating with pickup source located inside target zone hexagons">Rides in Zone (Source)</th>
                   <th style="width:115px">Total City Rides</th>
                   <th style="width:105px">Zone Share %</th>
                   <th style="width:125px">Total Biker Fare</th>

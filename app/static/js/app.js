@@ -5486,7 +5486,7 @@ async function runIncentivePlanEvaluation(isRefresh = false) {
         hexagons_csv: hexCsv,
         experiment_bikers_csv: expCsv,
         all_bikers_csv: allCsv || null,
-        layer: state.currentLayer || 'source',
+        layer: 'source', // Always evaluate rides originating with pickup source in target hexagons
         customer_id: 2,
         status: 'DELIVERED',
         use_cache: false,

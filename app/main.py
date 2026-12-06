@@ -958,7 +958,7 @@ def evaluate_incentive_plan_endpoint(payload: Dict[str, Any], response: Response
         raw_date = datetime.now().strftime("%Y-%m-%d")
 
     target_date = raw_date
-    layer = str(payload.get("layer") or "source").strip().lower()
+    layer = "source"  # Zone incentive evaluation strictly evaluates rides originating (source) in target hexagons
     customer_id = int(payload.get("customer_id") or 2)
     status = str(payload.get("status") or "DELIVERED").strip().upper()
 

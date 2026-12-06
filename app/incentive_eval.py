@@ -161,9 +161,22 @@ def evaluate_incentive_plan(
     else:
         ctrl_biker_set = None
 
-    # Determine coordinate columns
-    lat_col = "destination_latitude" if layer == "destination" and "destination_latitude" in df.columns else "source_latitude"
-    lng_col = "destination_longitude" if layer == "destination" and "destination_longitude" in df.columns else "source_longitude"
+    # For zone incentive plan evaluation, rides are strictly evaluated based on SOURCE location
+    # (i.e. order pickup origin located inside the target incentive zone hexagons)
+    lat_col = None
+    lng_col = None
+    for c in ["source_latitude", "src_lat", "pickup_latitude", "latitude"]:
+        if c in df.columns:
+            lat_col = c
+            break
+    for c in ["source_longitude", "src_lon", "src_lng", "pickup_longitude", "longitude"]:
+        if c in df.columns:
+            lng_col = c
+            break
+
+    if not lat_col or not lng_col:
+        lat_col = "source_latitude"
+        lng_col = "source_longitude"
 
     # Standardize biker_id column
     biker_col = "biker_id" if "biker_id" in df.columns else None
@@ -177,22 +190,34 @@ def evaluate_incentive_plan(
     if len(df) == 0 or not biker_col or lat_col not in df.columns or lng_col not in df.columns:
         return _build_empty_evaluation(city, date, len(target_hex_set), len(exp_biker_set), len(ctrl_biker_set or []))
 
+    # Filter out missing coordinates and null bikers
+    valid = df[df[lat_col].notnull() & df[lng_col].notnull() & df[biker_col].notnull()].copy()
+
+    # Filter out invalid (0.0, 0.0) coordinates
+    try:
+        valid = valid[(valid[lat_col].astype(float) != 0) & (valid[lng_col].astype(float) != 0)]
+    except Exception:
+        pass
+
     # Filter for customer_id = 2 if column exists
-    cust_col = None
     for c in df.columns:
         if c.lower() in ("customer_id", "customer"):
-            cust_col = c
+            valid = valid[valid[c].astype(str).str.strip() == "2"]
             break
-    valid = df[df[lat_col].notnull() & df[lng_col].notnull() & df[biker_col].notnull()].copy()
-    if cust_col is not None:
-        valid = valid[valid[cust_col].astype(str).str.strip() == "2"]
 
-    # Strictly enforce distinct order_id
+    # Filter for status == DELIVERED if status column exists
+    for sc in df.columns:
+        if sc.lower() in ("status", "order_status"):
+            valid = valid[valid[sc].astype(str).str.upper() == "DELIVERED"]
+            break
+
+    # Strictly enforce distinct order_id (each unique order is counted once)
     if "order_id" in valid.columns:
         valid = valid.drop_duplicates(subset=["order_id"]).copy()
 
     valid["biker_str"] = valid[biker_col].astype(str).str.strip()
     valid = valid[valid["biker_str"] != ""]
+    valid = valid.reset_index(drop=True)
 
     total_city_orders = len(valid)
 
@@ -205,21 +230,21 @@ def evaluate_incentive_plan(
         except Exception:
             continue
 
-    # Map orders to target hexagons
+    # Map orders to target hexagons strictly by SOURCE coordinates
     valid["in_zone"] = False
     valid["matched_hex"] = ""
 
-    if res_groups:
+    if res_groups and len(valid) > 0:
         lats = valid[lat_col].to_numpy(dtype=float)
         lngs = valid[lng_col].to_numpy(dtype=float)
 
         for r, r_cells in res_groups.items():
             cell_arr = [h3.latlng_to_cell(lat, lng, r) for lat, lng in zip(lats, lngs)]
-            r_mask = np.array([c in r_cells for c in cell_arr], dtype=bool)
-            valid.loc[r_mask, "in_zone"] = True
-            for idx, (is_in, cell_id) in enumerate(zip(r_mask, cell_arr)):
-                if is_in:
-                    valid.iloc[idx, valid.columns.get_loc("matched_hex")] = cell_id
+            for idx, c_id in enumerate(cell_arr):
+                if c_id in r_cells:
+                    valid.at[idx, "in_zone"] = True
+                    if not valid.at[idx, "matched_hex"]:
+                        valid.at[idx, "matched_hex"] = c_id
 
     # If control bikers were not explicitly supplied, all other active city bikers become control
     city_active_bikers = set(valid["biker_str"].unique())
@@ -378,6 +403,8 @@ def evaluate_incentive_plan(
     # Aggregations by biker
     biker_city_counts = valid.groupby("biker_str").size().to_dict()
     biker_zone_counts = zone_orders_df.groupby("biker_str").size().to_dict()
+    biker_zone_fares = zone_orders_df.groupby("biker_str")["final_biker_fare"].sum().to_dict() if "final_biker_fare" in zone_orders_df.columns else {}
+    biker_zone_incs = zone_orders_df.groupby("biker_str")["incentive"].sum().to_dict() if "incentive" in zone_orders_df.columns else {}
     biker_fares = valid.groupby("biker_str")["final_biker_fare"].sum().to_dict() if "final_biker_fare" in valid.columns else {}
     biker_incs = valid.groupby("biker_str")["incentive"].sum().to_dict() if "incentive" in valid.columns else {}
 
@@ -387,6 +414,8 @@ def evaluate_incentive_plan(
         c_rides = biker_city_counts.get(b_id, 0)
         z_rides = biker_zone_counts.get(b_id, 0)
         z_share = round((z_rides / c_rides * 100.0), 1) if c_rides > 0 else 0.0
+        z_fare = round(float(biker_zone_fares.get(b_id, 0.0)), 0)
+        z_inc = round(float(biker_zone_incs.get(b_id, 0.0)), 0)
         t_fare = round(float(biker_fares.get(b_id, 0.0)), 0)
         t_inc = round(float(biker_incs.get(b_id, 0.0)), 0)
 
@@ -398,6 +427,8 @@ def evaluate_incentive_plan(
             "city_total_rides": c_rides,
             "zone_rides": z_rides,
             "zone_share_pct": z_share,
+            "zone_fare": z_fare,
+            "zone_incentive": z_inc,
             "total_fare": t_fare,
             "total_incentive": t_inc,
         })
@@ -409,7 +440,7 @@ def evaluate_incentive_plan(
         "status": "success",
         "city": city.upper() if city else "CITY",
         "date": date,
-        "layer": layer,
+        "layer": "source",
         "filters": {
             "customer_id": 2,
             "status": "DELIVERED",
