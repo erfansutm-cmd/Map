@@ -877,6 +877,27 @@
         </div>
       </div>
 
+      <!-- Prominent Database Connection & Input Validation Error Alert Banner -->
+      <div id="incDbErrorAlert" class="inc-error-alert" style="display:none;" role="alert">
+        <div class="inc-error-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2.2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+        </div>
+        <div class="inc-error-content" style="flex:1;">
+          <div class="inc-error-title" id="incDbErrorTitle">ClickHouse Database Connection Failed</div>
+          <div class="inc-error-message" id="incDbErrorMessage">Unable to connect to ClickHouse database. Please check credentials and network connectivity.</div>
+          <div class="inc-error-help" id="incDbErrorHelp">
+            Check your <code>.env</code> file, VPN access, and ClickHouse host (<code>clickhouse.de.data.snapp.tech:8123</code>).
+          </div>
+        </div>
+        <div class="inc-error-actions">
+          <button type="button" id="btnRetryIncDbQuery" class="inc-error-retry-btn" title="Retry database query">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+            Retry
+          </button>
+          <button type="button" id="btnDismissIncDbError" class="inc-error-dismiss" title="Dismiss error">&times;</button>
+        </div>
+      </div>
+
       <!-- Input Form Card -->
       <div class="inc-card inc-form-card">
         <form id="incentivePlanForm" onsubmit="return false;">
@@ -958,8 +979,9 @@
                 </button>
               </div>
 
-              <textarea id="incHexagonsInput" class="inc-textarea" rows="4" placeholder="Upload or paste hexagon CSV (e.g. hex_id,resolution,latitude,longitude,city)..."></textarea>
-              <div class="inc-help-text">CSV format exported by this app (contains <code>hex_id</code> column)</div>
+              <textarea id="incHexagonsInput" class="inc-textarea" rows="4" placeholder="Upload or paste hexagon CSV (must contain hex_id column, e.g. hex_id,resolution,...)..."></textarea>
+              <div id="incHexValidationStatus" class="inc-upload-status" style="display:none;"></div>
+              <div class="inc-help-text">CSV format exported by app or uploaded file (<strong>must contain <code>hex_id</code> column</strong>)</div>
             </div>
 
             <!-- Column 3: Experiment & All Bikers (CSV) -->
@@ -978,7 +1000,9 @@
                 </button>
                 <input type="file" id="fileExpCsvInput" accept=".csv" style="display:none">
               </div>
-              <textarea id="incExpBikersInput" class="inc-textarea" rows="2" placeholder="Upload or paste experiment bikers CSV (e.g. biker_id,...)..."></textarea>
+              <textarea id="incExpBikersInput" class="inc-textarea" rows="2" placeholder="Upload or paste experiment bikers CSV (must contain biker_id column)..."></textarea>
+              <div id="incExpValidationStatus" class="inc-upload-status" style="display:none;"></div>
+              <div class="inc-help-text">CSV of experiment biker IDs (<strong>must contain <code>biker_id</code> column</strong>)</div>
 
               <div class="inc-label-row" style="margin-top:10px">
                 <label class="inc-label" for="incAllBikersInput">
@@ -994,7 +1018,9 @@
                 </button>
                 <input type="file" id="fileAllCsvInput" accept=".csv" style="display:none">
               </div>
-              <textarea id="incAllBikersInput" class="inc-textarea" rows="2" placeholder="Optional: Upload all bikers CSV (Control = All - Exp). If left empty, all other active city bikers become control."></textarea>
+              <textarea id="incAllBikersInput" class="inc-textarea" rows="2" placeholder="Optional: Upload all bikers CSV (must contain biker_id column)..."></textarea>
+              <div id="incAllValidationStatus" class="inc-upload-status" style="display:none;"></div>
+              <div class="inc-help-text">Optional CSV of all biker IDs (<strong>must contain <code>biker_id</code> column</strong>)</div>
             </div>
 
           </div>

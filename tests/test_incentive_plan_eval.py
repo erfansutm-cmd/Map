@@ -186,11 +186,49 @@ ORD-3,8003,DELIVERED
 5001,10
 5002,15
 """
+        # Test 1: When ClickHouse is not available and allow_fallback=False, returns 503
+        payload_db_err = {
+            "city": "isfahan",
+            "date": "2026-11-05",
+            "hexagons_csv": csv_hex,
+            "experiment_bikers_csv": csv_bikers,
+            "allow_fallback": False,
+        }
+        res_db_err = self.client.post("/api/incentive-plan/evaluate", json=payload_db_err)
+        self.assertEqual(res_db_err.status_code, 503)
+        self.assertIn("Database Connection Error", res_db_err.json()["detail"])
+
+        # Test 2: Validation of hex_id column requirement (missing hex_id returns 400)
+        invalid_hex_payload = {
+            "city": "isfahan",
+            "date": "2026-11-05",
+            "hexagons_csv": "invalid_column,resolution\n12345,8",
+            "experiment_bikers_csv": csv_bikers,
+            "allow_fallback": True,
+        }
+        res_inv_hex = self.client.post("/api/incentive-plan/evaluate", json=invalid_hex_payload)
+        self.assertEqual(res_inv_hex.status_code, 400)
+        self.assertIn("hex_id", res_inv_hex.json()["detail"])
+
+        # Test 3: Validation of biker_id column requirement (missing biker_id returns 400)
+        invalid_biker_payload = {
+            "city": "isfahan",
+            "date": "2026-11-05",
+            "hexagons_csv": csv_hex,
+            "experiment_bikers_csv": "courier_phone,rides\n09120000000,10",
+            "allow_fallback": True,
+        }
+        res_inv_biker = self.client.post("/api/incentive-plan/evaluate", json=invalid_biker_payload)
+        self.assertEqual(res_inv_biker.status_code, 400)
+        self.assertIn("biker_id", res_inv_biker.json()["detail"])
+
+        # Test 4: Successful evaluation with valid headers and allow_fallback=True
         payload = {
             "city": "isfahan",
             "date": "2026-11-05",
             "hexagons_csv": csv_hex,
             "experiment_bikers_csv": csv_bikers,
+            "allow_fallback": True,
         }
 
         res = self.client.post("/api/incentive-plan/evaluate", json=payload)
@@ -250,6 +288,7 @@ ORD-3,8003,DELIVERED
             "date": today_str,
             "hexagons_csv": "882c1664cbfffff\n",
             "experiment_bikers_csv": "5001\n",
+            "allow_fallback": True,
         }
         res = self.client.post("/api/incentive-plan/evaluate", json=payload)
         self.assertEqual(res.status_code, 200)

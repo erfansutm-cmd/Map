@@ -11,49 +11,75 @@ import pandas as pd
 import h3
 
 
-def parse_hexagons_csv(content: Union[str, bytes]) -> List[str]:
+def parse_hexagons_csv(content: Union[str, bytes], require_column: bool = True) -> List[str]:
     """
     Parse H3 hexagons from CSV content exported by the app or uploaded by user.
-    Handles columns like 'hex_id', 'hex', 'hexagon', 'h3_index' or fallback to 1st column.
+    Validates that CSV has a 'hex_id' column (or 'hex', 'hexagon', 'h3_index').
     """
     if isinstance(content, bytes):
         content = content.decode("utf-8", errors="replace")
 
+    content = content.strip()
+    if not content:
+        return []
+
     cells = set()
-    reader = csv.reader(io.StringIO(content.strip()))
-    for row in reader:
+    reader = csv.reader(io.StringIO(content))
+    rows = [r for r in reader if r and any(str(c).strip() for c in r)]
+    if not rows:
+        return []
+
+    first_row = [str(col).strip().lower().replace(" ", "_") for col in rows[0]]
+    hex_col_idx = None
+    known_hex_headers = {"hex_id", "hex", "hexagon", "h3_index", "h3", "cell", "cell_id"}
+
+    for idx, col in enumerate(first_row):
+        if col in known_hex_headers or "hex_id" in col or col.startswith("hex"):
+            hex_col_idx = idx
+            break
+
+    start_idx = 1
+    if hex_col_idx is None:
+        first_item = str(rows[0][0]).strip().lower()
+        is_raw_hex = False
+        try:
+            if len(first_item) >= 12 and h3.is_valid_cell(first_item):
+                is_raw_hex = True
+        except Exception:
+            pass
+
+        if is_raw_hex:
+            hex_col_idx = 0
+            start_idx = 0
+        else:
+            if require_column:
+                raise ValueError("Hexagons CSV must contain a 'hex_id' column")
+            hex_col_idx = 0
+            start_idx = 1
+
+    for row in rows[start_idx:]:
         if not row:
             continue
-        first_val = str(row[0]).strip().lower()
-        if first_val in ("hex_id", "hex", "hexagon", "h3_index", "h3", "cell"):
-            continue
+        val = ""
+        if hex_col_idx < len(row):
+            val = str(row[hex_col_idx]).strip().lower()
+        elif len(row) > 0:
+            val = str(row[0]).strip().lower()
 
-        # Look for valid H3 hexagon string (length >= 10, valid hex characters)
-        found = False
-        for col in row:
-            val = str(col).strip().lower()
-            if len(val) >= 12 and all(c in "0123456789abcdef" for c in val):
-                try:
-                    if h3.is_valid_cell(val):
-                        cells.add(val)
-                        found = True
-                        break
-                except Exception:
-                    pass
-        if not found and len(first_val) >= 10 and all(c in "0123456789abcdef" for c in first_val):
+        if val and val not in known_hex_headers:
             try:
-                if h3.is_valid_cell(first_val):
-                    cells.add(first_val)
+                if h3.is_valid_cell(val):
+                    cells.add(val)
             except Exception:
                 pass
 
     return sorted(cells)
 
 
-def parse_bikers_csv(content: Union[str, bytes]) -> List[str]:
+def parse_bikers_csv(content: Union[str, bytes], require_column: bool = True) -> List[str]:
     """
     Parse biker IDs from CSV content exported by the app or uploaded by user.
-    Handles headers like 'biker_request_id', 'biker_id', 'biker', 'driver_id', 'courier_id', etc.
+    Validates that CSV contains a 'biker_id' column (or 'biker_request_id', 'biker', 'driver_id', etc.).
     Supports single-column or multi-column CSVs.
     """
     if isinstance(content, bytes):
@@ -63,44 +89,49 @@ def parse_bikers_csv(content: Union[str, bytes]) -> List[str]:
     if not content:
         return []
 
-    bikers = set()
     reader = csv.reader(io.StringIO(content))
-    header_checked = False
-    biker_col_idx = 0
+    rows = [r for r in reader if r and any(str(c).strip() for c in r)]
+    if not rows:
+        return []
 
-    known_headers = {
-        "biker_request_id", "biker_id", "biker", "driver_id", "courier_id",
+    first_row = [str(col).strip().lower().replace(" ", "_") for col in rows[0]]
+    biker_col_idx = None
+    known_biker_headers = {
+        "biker_id", "biker_request_id", "biker", "driver_id", "courier_id",
         "rider_id", "driver", "courier", "rider", "biker_req_id", "request_id",
-        "user_id", "id"
+        "biker_str"
     }
 
-    for row in reader:
+    for idx, col in enumerate(first_row):
+        if col in known_biker_headers or "biker_id" in col or "biker" in col:
+            biker_col_idx = idx
+            break
+
+    start_idx = 1
+    if biker_col_idx is None:
+        first_item = str(rows[0][0]).strip()
+        # Check if first row is pure numeric ID (e.g. raw single column of biker IDs like 5001)
+        if first_item.isdigit() and len(first_row) == 1:
+            biker_col_idx = 0
+            start_idx = 0
+        else:
+            if require_column:
+                raise ValueError("Bikers CSV must contain a 'biker_id' column")
+            biker_col_idx = 0
+            start_idx = 1
+
+    bikers = set()
+    for row in rows[start_idx:]:
         if not row:
             continue
-        if not header_checked:
-            header_checked = True
-            matched_idx = None
-            for idx, col in enumerate(row):
-                c_clean = str(col).strip().lower().replace(" ", "_")
-                if c_clean in known_headers:
-                    matched_idx = idx
-                    break
-            if matched_idx is not None:
-                biker_col_idx = matched_idx
-                continue
-            else:
-                first_clean = str(row[0]).strip().lower().replace(" ", "_")
-                if any(k in first_clean for k in ("biker", "driver", "courier", "rider", "request_id")):
-                    continue
-
+        val = ""
         if biker_col_idx < len(row):
             val = str(row[biker_col_idx]).strip()
-            if val and val.lower() not in known_headers:
-                bikers.add(val)
         elif len(row) > 0:
             val = str(row[0]).strip()
-            if val and val.lower() not in known_headers:
-                bikers.add(val)
+
+        if val and val.lower() not in known_biker_headers:
+            bikers.add(val)
 
     return sorted(bikers)
 

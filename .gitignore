@@ -7,3 +7,6 @@ htmlcov/
 data/
 *.html
 !app/templates/*.html
+.env
+.cache/
+

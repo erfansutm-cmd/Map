@@ -1825,7 +1825,9 @@ async function loadCityData(city, isNewCity = false, forceRefresh = false, isSil
       signal: currentFetchController.signal,
     });
     if (!res.ok) {
-      throw new Error(`Server returned ${res.status}`);
+      const errJson = await res.json().catch(() => ({}));
+      const errorMsg = errJson.detail || `Server returned ${res.status}`;
+      throw new Error(errorMsg);
     }
     const data = await res.json();
 
@@ -1840,6 +1842,9 @@ async function loadCityData(city, isNewCity = false, forceRefresh = false, isSil
   } catch (err) {
     if (err.name === 'AbortError') return;
     console.error('Error loading city data:', err);
+    if (typeof showIncentiveToast === 'function') {
+      showIncentiveToast(`Data Load Error: ${err.message}`, 'error');
+    }
     alert(`Could not load data for "${city}": ${err.message}`);
   } finally {
     if (!isSilent) {
@@ -5052,24 +5057,132 @@ function setupIncentivePlanTab() {
   // Initial render of the single-day calendar with today as default
   setIncEvaluationDate(todayDateStr);
 
-  // CSV File Uploads
-  function wireCsvUpload(buttonId, fileInputId, textareaId, countBadgeId, type) {
+  // CSV File Uploads with strict column validation (requires hex_id for hexes, biker_id for bikers)
+  function wireCsvUpload(buttonId, fileInputId, textareaId, countBadgeId, statusId, type) {
     const btn = document.getElementById(buttonId);
     const fileInput = document.getElementById(fileInputId);
     const textarea = document.getElementById(textareaId);
     const badge = document.getElementById(countBadgeId);
+    const statusEl = document.getElementById(statusId);
 
     if (!btn || !fileInput || !textarea) return;
 
-    btn.addEventListener('click', () => fileInput.click());
+    btn.addEventListener('click', () => {
+      fileInput.value = '';
+      fileInput.click();
+    });
 
     fileInput.addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
+
       const reader = new FileReader();
       reader.onload = (evt) => {
-        textarea.value = evt.target.result;
-        updateBadge();
+        const text = (evt.target.result || '').trim();
+        if (!text) {
+          showIncentiveErrorAlert(
+            'Empty CSV File',
+            `The selected file "${file.name}" is empty.`,
+            'Please select a CSV file containing rows.'
+          );
+          showIncentiveToast(`File "${file.name}" is empty`, 'error');
+          return;
+        }
+
+        const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+        if (lines.length === 0) {
+          showIncentiveErrorAlert('Empty CSV File', `The file "${file.name}" contains no data rows.`);
+          showIncentiveToast(`File "${file.name}" has no data`, 'error');
+          return;
+        }
+
+        const headerLine = lines[0];
+        const rawCols = headerLine.split(/[,;\t]/).map(c => c.trim().replace(/^["']|["']$/g, ''));
+        const cleanCols = rawCols.map(c => c.toLowerCase().replace(/[\s\-_]+/g, '_'));
+
+        if (type === 'hex') {
+          const validHexAliases = ['hex_id', 'hex', 'hexagon', 'h3_index', 'h3', 'cell_id', 'cell'];
+          const matched = cleanCols.some(c => validHexAliases.includes(c) || c.includes('hex_id') || c.startsWith('hex'));
+
+          if (!matched) {
+            // Check if first row is already raw H3 string (no header)
+            const firstVal = rawCols[0].toLowerCase();
+            const isRawH3 = firstVal.length >= 12 && /^[0-9a-f]+$/.test(firstVal);
+
+            if (!isRawH3) {
+              fileInput.value = '';
+              textarea.classList.add('input-error');
+              if (statusEl) {
+                statusEl.className = 'inc-upload-status invalid';
+                statusEl.textContent = `❌ Missing 'hex_id' column in "${file.name}"`;
+                statusEl.style.display = 'inline-flex';
+              }
+              showIncentiveErrorAlert(
+                'Invalid Hexagons CSV: Missing "hex_id" Column',
+                `The uploaded file "${file.name}" does not contain a "hex_id" column. Found header columns: [${rawCols.slice(0, 8).join(', ')}].`,
+                `Please upload a CSV file with a <code>hex_id</code> column header (e.g. <code>hex_id,resolution,latitude,longitude,city</code>).`
+              );
+              showIncentiveToast(`Invalid CSV: Missing "hex_id" in ${file.name}`, 'error');
+              return;
+            }
+          }
+
+          // Valid hex file
+          textarea.classList.remove('input-error');
+          textarea.value = text;
+          hideIncentiveErrorAlert();
+          updateBadge();
+          const cellCount = Math.max(0, cleanCols.some(c => validHexAliases.includes(c)) ? lines.length - 1 : lines.length);
+          if (statusEl) {
+            statusEl.className = 'inc-upload-status valid';
+            statusEl.textContent = `✓ 'hex_id' verified (${cellCount} hexagons from ${file.name})`;
+            statusEl.style.display = 'inline-flex';
+          }
+          showIncentiveToast(`Uploaded "${file.name}" (${cellCount} hexagons, 'hex_id' verified)`, 'success');
+
+        } else if (type === 'biker') {
+          const validBikerAliases = [
+            'biker_id', 'biker_request_id', 'biker', 'driver_id', 'rider_id',
+            'courier_id', 'driver', 'courier', 'rider', 'biker_req_id', 'request_id'
+          ];
+          const matched = cleanCols.some(c => validBikerAliases.includes(c) || c.includes('biker_id') || c.includes('biker'));
+
+          if (!matched) {
+            // Check if first row is already raw integer ID (no header)
+            const firstVal = rawCols[0].trim();
+            const isRawId = /^\d+$/.test(firstVal) && rawCols.length === 1;
+
+            if (!isRawId) {
+              fileInput.value = '';
+              textarea.classList.add('input-error');
+              if (statusEl) {
+                statusEl.className = 'inc-upload-status invalid';
+                statusEl.textContent = `❌ Missing 'biker_id' column in "${file.name}"`;
+                statusEl.style.display = 'inline-flex';
+              }
+              showIncentiveErrorAlert(
+                'Invalid Bikers CSV: Missing "biker_id" Column',
+                `The uploaded file "${file.name}" does not contain a "biker_id" column. Found header columns: [${rawCols.slice(0, 8).join(', ')}].`,
+                `Please upload a CSV file with a <code>biker_id</code> column header (e.g. <code>biker_id,total_rides</code>).`
+              );
+              showIncentiveToast(`Invalid CSV: Missing "biker_id" in ${file.name}`, 'error');
+              return;
+            }
+          }
+
+          // Valid biker file
+          textarea.classList.remove('input-error');
+          textarea.value = text;
+          hideIncentiveErrorAlert();
+          updateBadge();
+          const bikerCount = Math.max(0, cleanCols.some(c => validBikerAliases.includes(c)) ? lines.length - 1 : lines.length);
+          if (statusEl) {
+            statusEl.className = 'inc-upload-status valid';
+            statusEl.textContent = `✓ 'biker_id' verified (${bikerCount} bikers from ${file.name})`;
+            statusEl.style.display = 'inline-flex';
+          }
+          showIncentiveToast(`Uploaded "${file.name}" (${bikerCount} bikers, 'biker_id' verified)`, 'success');
+        }
       };
       reader.readAsText(file);
     });
@@ -5078,20 +5191,36 @@ function setupIncentivePlanTab() {
       if (!badge) return;
       const val = textarea.value.trim();
       if (!val) {
-        badge.textContent = type === 'hex' ? '0 cells' : '0 bikers';
+        badge.textContent = type === 'hex' ? '0 cells' : (buttonId === 'btnUploadAllCsv' ? 'Auto' : '0 bikers');
+        if (statusEl) statusEl.style.display = 'none';
         return;
       }
       const lines = val.split('\n').filter(l => l.trim().length > 0);
-      const count = Math.max(0, lines[0].toLowerCase().includes('id') ? lines.length - 1 : lines.length);
+      const hasHeader = lines[0].toLowerCase().includes('id') || lines[0].toLowerCase().includes('hex') || lines[0].toLowerCase().includes('biker');
+      const count = Math.max(0, hasHeader ? lines.length - 1 : lines.length);
       badge.textContent = type === 'hex' ? `${count} cells` : `${count} bikers`;
     }
 
-    textarea.addEventListener('input', updateBadge);
+    textarea.addEventListener('input', () => {
+      textarea.classList.remove('input-error');
+      if (statusEl) statusEl.style.display = 'none';
+      updateBadge();
+    });
   }
 
-  wireCsvUpload('btnUploadHexCsv', 'fileHexCsvInput', 'incHexagonsInput', 'incHexCountBadge', 'hex');
-  wireCsvUpload('btnUploadExpCsv', 'fileExpCsvInput', 'incExpBikersInput', 'incExpCountBadge', 'biker');
-  wireCsvUpload('btnUploadAllCsv', 'fileAllCsvInput', 'incAllBikersInput', 'incCtrlCountBadge', 'biker');
+  wireCsvUpload('btnUploadHexCsv', 'fileHexCsvInput', 'incHexagonsInput', 'incHexCountBadge', 'incHexValidationStatus', 'hex');
+  wireCsvUpload('btnUploadExpCsv', 'fileExpCsvInput', 'incExpBikersInput', 'incExpCountBadge', 'incExpValidationStatus', 'biker');
+  wireCsvUpload('btnUploadAllCsv', 'fileAllCsvInput', 'incAllBikersInput', 'incCtrlCountBadge', 'incAllValidationStatus', 'biker');
+
+  // Wire Error Alert Dismiss & Retry Buttons
+  const btnDismissErr = document.getElementById('btnDismissIncDbError');
+  if (btnDismissErr) {
+    btnDismissErr.addEventListener('click', hideIncentiveErrorAlert);
+  }
+  const btnRetryDb = document.getElementById('btnRetryIncDbQuery');
+  if (btnRetryDb) {
+    btnRetryDb.addEventListener('click', () => runIncentivePlanEvaluation(true));
+  }
 
   // "Use Current Map Selection" button
   const btnImportMap = document.getElementById('btnImportMapHexagons');
@@ -5117,8 +5246,16 @@ function setupIncentivePlanTab() {
 
       const txt = document.getElementById('incHexagonsInput');
       txt.value = csvLines.join('\n');
+      txt.classList.remove('input-error');
+      hideIncentiveErrorAlert();
       const badge = document.getElementById('incHexCountBadge');
       if (badge) badge.textContent = `${hexList.length} cells`;
+      const statusEl = document.getElementById('incHexValidationStatus');
+      if (statusEl) {
+        statusEl.className = 'inc-upload-status valid';
+        statusEl.textContent = `✓ 'hex_id' verified (${hexList.length} cells from map selection)`;
+        statusEl.style.display = 'inline-flex';
+      }
     });
   }
 
@@ -5167,6 +5304,32 @@ function setupIncentivePlanTab() {
   if (btnExportBikers) btnExportBikers.addEventListener('click', exportIncentiveBikersCsv);
 }
 
+function showIncentiveErrorAlert(title, message, helpText) {
+  const alertEl = document.getElementById('incDbErrorAlert');
+  if (!alertEl) return;
+  const titleEl = document.getElementById('incDbErrorTitle');
+  const msgEl = document.getElementById('incDbErrorMessage');
+  const helpEl = document.getElementById('incDbErrorHelp');
+
+  if (titleEl) titleEl.textContent = title || 'Database Error';
+  if (msgEl) msgEl.textContent = message || 'An error occurred while connecting to the database.';
+  if (helpEl) {
+    if (helpText) {
+      helpEl.innerHTML = helpText;
+      helpEl.style.display = 'block';
+    } else {
+      helpEl.style.display = 'none';
+    }
+  }
+  alertEl.style.display = 'flex';
+  alertEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function hideIncentiveErrorAlert() {
+  const alertEl = document.getElementById('incDbErrorAlert');
+  if (alertEl) alertEl.style.display = 'none';
+}
+
 async function runIncentivePlanEvaluation(isRefresh = false) {
   const city = (document.getElementById('incPlanCity').value || state.city || 'isfahan').trim().toLowerCase();
   const date = document.getElementById('incPlanDate').value;
@@ -5184,17 +5347,93 @@ async function runIncentivePlanEvaluation(isRefresh = false) {
   const refreshBadge = document.getElementById('incRefreshTimestampBadge');
 
   if (!date) {
-    alert('Please select an evaluation date.');
+    showIncentiveErrorAlert('Missing Evaluation Date', 'Please select an evaluation date before running the evaluation.');
+    showIncentiveToast('Please select an evaluation date', 'error');
     return;
   }
   if (!hexCsv) {
-    alert('Please upload or paste the target incentive zone hexagons CSV (or click "Use Map Cells").');
+    showIncentiveErrorAlert('Missing Hexagons Input', 'Please upload or paste the target incentive zone hexagons CSV (or click "Use Map Cells").');
+    showIncentiveToast('Please provide target hexagons CSV', 'error');
     return;
   }
   if (!expCsv) {
-    alert('Please upload or paste the Experiment Group bikers CSV.');
+    showIncentiveErrorAlert('Missing Experiment Bikers', 'Please upload or paste the Experiment Group bikers CSV.');
+    showIncentiveToast('Please provide Experiment Group bikers CSV', 'error');
     return;
   }
+
+  // Pre-validate hexagons input contains hex_id column
+  const hexLines = hexCsv.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+  if (hexLines.length > 0) {
+    const rawCols = hexLines[0].split(/[,;\t]/).map(c => c.trim().replace(/^["']|["']$/g, ''));
+    const cleanCols = rawCols.map(c => c.toLowerCase().replace(/[\s\-_]+/g, '_'));
+    const isFirstRawHex = /^[0-9a-f]{12,16}$/i.test(rawCols[0]);
+    if (!isFirstRawHex) {
+      const validHexAliases = ['hex_id', 'hex', 'hexagon', 'h3_index', 'h3', 'cell_id', 'cell'];
+      const hasHex = cleanCols.some(c => validHexAliases.includes(c) || c.includes('hex_id') || c.startsWith('hex'));
+      if (!hasHex) {
+        showIncentiveErrorAlert(
+          'Invalid Hexagons Input: Missing "hex_id" Column',
+          `The Hexagons CSV must contain a "hex_id" column. Found header columns: [${rawCols.slice(0, 8).join(', ')}].`,
+          'Please ensure your CSV includes a <code>hex_id</code> header column (e.g. <code>hex_id,resolution,...</code>).'
+        );
+        showIncentiveToast('Missing "hex_id" column in Hexagons CSV', 'error');
+        return;
+      }
+    }
+  }
+
+  // Pre-validate experiment bikers input contains biker_id column
+  const expLines = expCsv.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+  if (expLines.length > 0) {
+    const rawCols = expLines[0].split(/[,;\t]/).map(c => c.trim().replace(/^["']|["']$/g, ''));
+    const cleanCols = rawCols.map(c => c.toLowerCase().replace(/[\s\-_]+/g, '_'));
+    const isFirstRawId = /^\d+$/.test(rawCols[0]) && rawCols.length === 1;
+    if (!isFirstRawId) {
+      const validBikerAliases = [
+        'biker_id', 'biker_request_id', 'biker', 'driver_id', 'rider_id',
+        'courier_id', 'driver', 'courier', 'rider', 'biker_req_id', 'request_id'
+      ];
+      const hasBiker = cleanCols.some(c => validBikerAliases.includes(c) || c.includes('biker_id') || c.includes('biker'));
+      if (!hasBiker) {
+        showIncentiveErrorAlert(
+          'Invalid Bikers Input: Missing "biker_id" Column',
+          `The Experiment Group bikers CSV must contain a "biker_id" column. Found header columns: [${rawCols.slice(0, 8).join(', ')}].`,
+          'Please ensure your CSV includes a <code>biker_id</code> header column (e.g. <code>biker_id,total_rides</code>).'
+        );
+        showIncentiveToast('Missing "biker_id" column in Bikers CSV', 'error');
+        return;
+      }
+    }
+  }
+
+  // Pre-validate all bikers input contains biker_id column (if provided)
+  if (allCsv) {
+    const allLines = allCsv.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+    if (allLines.length > 0) {
+      const rawCols = allLines[0].split(/[,;\t]/).map(c => c.trim().replace(/^["']|["']$/g, ''));
+      const cleanCols = rawCols.map(c => c.toLowerCase().replace(/[\s\-_]+/g, '_'));
+      const isFirstRawId = /^\d+$/.test(rawCols[0]) && rawCols.length === 1;
+      if (!isFirstRawId) {
+        const validBikerAliases = [
+          'biker_id', 'biker_request_id', 'biker', 'driver_id', 'rider_id',
+          'courier_id', 'driver', 'courier', 'rider', 'biker_req_id', 'request_id'
+        ];
+        const hasBiker = cleanCols.some(c => validBikerAliases.includes(c) || c.includes('biker_id') || c.includes('biker'));
+        if (!hasBiker) {
+          showIncentiveErrorAlert(
+            'Invalid Control Bikers Input: Missing "biker_id" Column',
+            `The All Bikers / Control CSV must contain a "biker_id" column. Found header columns: [${rawCols.slice(0, 8).join(', ')}].`,
+            'Please ensure your CSV includes a <code>biker_id</code> header column.'
+          );
+          showIncentiveToast('Missing "biker_id" column in All Bikers CSV', 'error');
+          return;
+        }
+      }
+    }
+  }
+
+  hideIncentiveErrorAlert();
 
   if (spinnerText) {
     spinnerText.textContent = isRefresh
@@ -5258,7 +5497,8 @@ async function runIncentivePlanEvaluation(isRefresh = false) {
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `Server error ${res.status}`);
+      const errorMsg = err.detail || `Server error (${res.status})`;
+      throw new Error(errorMsg);
     }
 
     const data = await res.json();
@@ -5323,7 +5563,36 @@ async function runIncentivePlanEvaluation(isRefresh = false) {
       showIncentiveToast(toastMsg, 'success');
     }
   } catch (e) {
-    alert('Failed to evaluate incentive plan: ' + e.message);
+    console.error('Incentive plan evaluation failed:', e);
+    const errText = e.message || 'Unknown error';
+    const isDbErr = errText.toLowerCase().includes('database') ||
+                    errText.toLowerCase().includes('clickhouse') ||
+                    errText.includes('503') ||
+                    errText.toLowerCase().includes('connection') ||
+                    errText.toLowerCase().includes('timeout');
+
+    if (sourceBadge) {
+      sourceBadge.innerHTML = `❌ <span style="font-weight:700">ClickHouse Unreachable</span> • Cannot load live orders`;
+      sourceBadge.style.background = '#fef2f2';
+      sourceBadge.style.color = '#dc2626';
+      sourceBadge.style.borderColor = '#fca5a5';
+    }
+
+    if (isDbErr) {
+      showIncentiveErrorAlert(
+        'ClickHouse Database Connection Failed',
+        errText,
+        'Cannot query live orders from ClickHouse database. Please check your VPN / network connection, confirm ClickHouse host accessibility (<code>clickhouse.de.data.snapp.tech:8123</code>), and verify credentials in <code>.env</code>.'
+      );
+      showIncentiveToast('ClickHouse DB Connection Error: Unable to query orders', 'error');
+    } else {
+      showIncentiveErrorAlert(
+        'Incentive Evaluation Error',
+        errText,
+        'Please verify your input parameters and CSV columns (<code>hex_id</code> and <code>biker_id</code>).'
+      );
+      showIncentiveToast(errText, 'error');
+    }
   } finally {
     if (spinner) spinner.style.display = 'none';
     if (btnRun) btnRun.disabled = false;
@@ -5350,9 +5619,12 @@ function showIncentiveToast(message, type = 'success') {
     document.body.appendChild(toast);
   }
   toast.className = `inc-toast-notify ${type} show`;
+  const icon = type === 'error'
+    ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>`
+    : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
   toast.innerHTML = `
     <div style="display:flex;align-items:center;gap:8px">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+      ${icon}
       <span>${message}</span>
     </div>
   `;

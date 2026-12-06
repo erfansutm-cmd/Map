@@ -965,7 +965,10 @@ def evaluate_incentive_plan_endpoint(payload: Dict[str, Any], response: Response
     # Parse hexagons
     raw_hexagons = payload.get("hexagons") or payload.get("hexagons_csv") or []
     if isinstance(raw_hexagons, str):
-        target_hexes = parse_hexagons_csv(raw_hexagons)
+        try:
+            target_hexes = parse_hexagons_csv(raw_hexagons, require_column=True)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=f"Invalid Hexagons CSV: {e}")
     elif isinstance(raw_hexagons, list):
         target_hexes = []
         for h in raw_hexagons:
@@ -979,26 +982,32 @@ def evaluate_incentive_plan_endpoint(payload: Dict[str, Any], response: Response
         target_hexes = []
 
     if not target_hexes:
-        raise HTTPException(status_code=400, detail="No valid hexagons provided for the incentive zone")
+        raise HTTPException(status_code=400, detail="Invalid Hexagons Input: No valid hexagons provided. CSV must contain a 'hex_id' column.")
 
     # Parse experiment bikers
     raw_exp = payload.get("experiment_bikers") or payload.get("experiment_bikers_csv") or []
     if isinstance(raw_exp, str):
-        exp_bikers = parse_bikers_csv(raw_exp)
+        try:
+            exp_bikers = parse_bikers_csv(raw_exp, require_column=True)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=f"Invalid Bikers CSV: {e}")
     elif isinstance(raw_exp, list):
         exp_bikers = [str(b).strip() for b in raw_exp if str(b).strip()]
     else:
         exp_bikers = []
 
     if not exp_bikers:
-        raise HTTPException(status_code=400, detail="No experiment group bikers provided")
+        raise HTTPException(status_code=400, detail="Invalid Bikers Input: No experiment group bikers provided. CSV must contain a 'biker_id' column.")
 
     # Parse all bikers / control group
     raw_all = payload.get("all_bikers") or payload.get("all_bikers_csv")
     all_bikers = None
     if raw_all is not None:
         if isinstance(raw_all, str) and raw_all.strip():
-            all_bikers = parse_bikers_csv(raw_all)
+            try:
+                all_bikers = parse_bikers_csv(raw_all, require_column=True)
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail=f"Invalid Control Bikers CSV: {e}")
         elif isinstance(raw_all, list) and raw_all:
             all_bikers = [str(b).strip() for b in raw_all if str(b).strip()]
 
@@ -1021,6 +1030,7 @@ def evaluate_incentive_plan_endpoint(payload: Dict[str, Any], response: Response
         pass
 
     # Fetch orders for that single date without caching
+    allow_fallback = bool(payload.get("allow_fallback", False) or os.getenv("ALLOW_INCENTIVE_FALLBACK", "false").lower() == "true")
     try:
         df, data_source_label, _, _ = fetch_orders(
             city=city,
@@ -1031,14 +1041,20 @@ def evaluate_incentive_plan_endpoint(payload: Dict[str, Any], response: Response
             force_refresh=True,
             use_cache=False,
         )
-    except Exception:
-        df, data_source_label, _, _ = generate_fallback_orders(
-            city=city,
-            start_date=target_date,
-            end_date=target_date,
-            force_refresh=True,
-            use_cache=False,
-        )
+    except Exception as e:
+        if allow_fallback:
+            df, data_source_label, _, _ = generate_fallback_orders(
+                city=city,
+                start_date=target_date,
+                end_date=target_date,
+                force_refresh=True,
+                use_cache=False,
+            )
+        else:
+            raise HTTPException(
+                status_code=503,
+                detail=f"Database Connection Error: Unable to query ClickHouse database for {city.upper()} on {target_date}. Please check network connectivity, VPN, and ClickHouse credentials in .env. Details: {e}"
+            )
 
     results = evaluate_incentive_plan(
         df=df,
