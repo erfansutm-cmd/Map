@@ -76,6 +76,29 @@ def parse_hexagons_csv(content: Union[str, bytes], require_column: bool = True) 
     return sorted(cells)
 
 
+def normalize_biker_id(val: Any) -> str:
+    """
+    Standardize biker ID to string representation, stripping any trailing '.0'
+    float conversion artifacts resulting from pandas/ClickHouse numeric types.
+    """
+    if val is None or pd.isna(val):
+        return ""
+    if isinstance(val, (int, np.integer)):
+        return str(val).strip()
+    if isinstance(val, (float, np.floating)):
+        if np.isnan(val) or np.isinf(val):
+            return ""
+        if val.is_integer():
+            return str(int(val)).strip()
+        return str(val).strip()
+    s = str(val).strip()
+    if s.endswith(".0"):
+        part = s[:-2]
+        if part.isdigit() or (part.startswith("-") and part[1:].isdigit()):
+            return part
+    return s
+
+
 def parse_bikers_csv(content: Union[str, bytes], require_column: bool = True) -> List[str]:
     """
     Parse biker IDs from CSV content exported by the app or uploaded by user.
@@ -131,7 +154,9 @@ def parse_bikers_csv(content: Union[str, bytes], require_column: bool = True) ->
             val = str(row[0]).strip()
 
         if val and val.lower() not in known_biker_headers:
-            bikers.add(val)
+            b_norm = normalize_biker_id(val)
+            if b_norm:
+                bikers.add(b_norm)
 
     return sorted(bikers)
 
@@ -153,10 +178,10 @@ def evaluate_incentive_plan(
     - Per-biker performance records.
     """
     target_hex_set = {str(h).strip().lower() for h in target_hexes if str(h).strip()}
-    exp_biker_set = {str(b).strip() for b in experiment_biker_ids if str(b).strip()}
+    exp_biker_set = {normalize_biker_id(b) for b in experiment_biker_ids if normalize_biker_id(b)}
 
     if all_biker_ids is not None:
-        all_biker_set = {str(b).strip() for b in all_biker_ids if str(b).strip()}
+        all_biker_set = {normalize_biker_id(b) for b in all_biker_ids if normalize_biker_id(b)}
         ctrl_biker_set = all_biker_set - exp_biker_set
     else:
         ctrl_biker_set = None
@@ -193,11 +218,11 @@ def evaluate_incentive_plan(
     # Filter out missing coordinates and null bikers
     valid = df[df[lat_col].notnull() & df[lng_col].notnull() & df[biker_col].notnull()].copy()
 
-    # Filter out invalid (0.0, 0.0) coordinates
-    try:
-        valid = valid[(valid[lat_col].astype(float) != 0) & (valid[lng_col].astype(float) != 0)]
-    except Exception:
-        pass
+    # Ensure coordinates are numeric and non-zero
+    valid[lat_col] = pd.to_numeric(valid[lat_col], errors="coerce")
+    valid[lng_col] = pd.to_numeric(valid[lng_col], errors="coerce")
+    valid = valid[valid[lat_col].notnull() & valid[lng_col].notnull()]
+    valid = valid[(valid[lat_col] != 0.0) & (valid[lng_col] != 0.0)]
 
     # Filter for customer_id = 2 if column exists
     for c in df.columns:
@@ -211,11 +236,16 @@ def evaluate_incentive_plan(
             valid = valid[valid[sc].astype(str).str.upper() == "DELIVERED"]
             break
 
+    # Filter by date if created_date column exists and date was supplied
+    if date and "created_date" in valid.columns:
+        date_clean = str(date).strip()[:10]
+        valid = valid[valid["created_date"].astype(str).str[:10] == date_clean]
+
     # Strictly enforce distinct order_id (each unique order is counted once)
     if "order_id" in valid.columns:
         valid = valid.drop_duplicates(subset=["order_id"]).copy()
 
-    valid["biker_str"] = valid[biker_col].astype(str).str.strip()
+    valid["biker_str"] = valid[biker_col].map(normalize_biker_id)
     valid = valid[valid["biker_str"] != ""]
     valid = valid.reset_index(drop=True)
 

@@ -90,8 +90,9 @@ def compute_biker_boundary_rides(
     if "order_id" in valid.columns:
         valid = valid.drop_duplicates(subset=["order_id"]).copy()
 
-    # Ensure biker_id is clean string or integer
-    valid["biker_clean"] = valid[biker_col].astype(str).str.strip()
+    # Ensure biker_id is clean string or integer without trailing .0 float artifacts
+    from app.incentive_eval import normalize_biker_id
+    valid["biker_clean"] = valid[biker_col].map(normalize_biker_id)
     valid = valid[valid["biker_clean"] != ""]
     if len(valid) == 0:
         return empty_df
