@@ -4,6 +4,7 @@ Tests CSV parsing, metric calculations (city rides + zone rides for Exp vs Ctrl)
 hexagon activity tiering (hot vs cold), per-biker view, and FastAPI endpoints.
 """
 import unittest
+from unittest.mock import patch
 from fastapi.testclient import TestClient
 import pandas as pd
 import h3
@@ -15,6 +16,7 @@ from app.incentive_eval import (
     evaluate_incentive_plan,
     generate_incentive_eval_csv,
 )
+from tests.test_engine import make_sample_orders_df
 
 
 class TestIncentivePlanEvaluation(unittest.TestCase):
@@ -223,30 +225,34 @@ ORD-3,8003,DELIVERED
         self.assertEqual(res_inv_biker.status_code, 400)
         self.assertIn("biker_id", res_inv_biker.json()["detail"])
 
-        # Test 4: Successful evaluation with valid headers and allow_fallback=True
+        # Test 4: Successful evaluation with valid headers (with live orders)
         payload = {
             "city": "isfahan",
             "date": "2026-11-05",
             "hexagons_csv": csv_hex,
             "experiment_bikers_csv": csv_bikers,
-            "allow_fallback": True,
         }
 
-        res = self.client.post("/api/incentive-plan/evaluate", json=payload)
-        self.assertEqual(res.status_code, 200)
-        data = res.json()
-        self.assertEqual(data["status"], "success")
-        self.assertIn("summary", data)
-        self.assertIn("hexagons", data)
-        self.assertIn("bikers", data)
-        self.assertIn("data_source", data)
-        self.assertIn("last_created_at", data)
-        self.assertIsNotNone(data["last_created_at"])
+        sample_df = make_sample_orders_df("isfahan", n_orders=50)
+        sample_df["created_date"] = "2026-11-05"
+        sample_df.attrs["last_created_at"] = "2026-11-05 21:00:00"
 
-        # Test CSV export
-        res_csv = self.client.post("/api/incentive-plan/export-csv", json={"evaluation": data})
-        self.assertEqual(res_csv.status_code, 200)
-        self.assertIn("ZONE INCENTIVE PLAN EVALUATION", res_csv.text)
+        with patch("app.main.fetch_orders", return_value=(sample_df, "Mock Live Orders", [], ["2026-11-05"])):
+            res = self.client.post("/api/incentive-plan/evaluate", json=payload)
+            self.assertEqual(res.status_code, 200)
+            data = res.json()
+            self.assertEqual(data["status"], "success")
+            self.assertIn("summary", data)
+            self.assertIn("hexagons", data)
+            self.assertIn("bikers", data)
+            self.assertIn("data_source", data)
+            self.assertIn("last_created_at", data)
+            self.assertIsNotNone(data["last_created_at"])
+
+            # Test CSV export
+            res_csv = self.client.post("/api/incentive-plan/export-csv", json={"evaluation": data})
+            self.assertEqual(res_csv.status_code, 200)
+            self.assertIn("ZONE INCENTIVE PLAN EVALUATION", res_csv.text)
 
     def test_distinct_order_id_enforcement(self):
         """Verify duplicate order_ids are strictly deduplicated for distinct order counts."""
@@ -338,18 +344,22 @@ ORD-3,8003,DELIVERED
         from datetime import date as dt_date
         today_str = dt_date.today().strftime("%Y-%m-%d")
 
+        sample_df = make_sample_orders_df("isfahan", n_orders=50)
+        sample_df["created_date"] = today_str
+        sample_df.attrs["last_created_at"] = f"{today_str} 22:00:00"
+
         payload = {
             "city": "isfahan",
             "date": today_str,
             "hexagons_csv": "882c1664cbfffff\n",
             "experiment_bikers_csv": "5001\n",
-            "allow_fallback": True,
         }
-        res = self.client.post("/api/incentive-plan/evaluate", json=payload)
-        self.assertEqual(res.status_code, 200)
-        data = res.json()
-        self.assertIn("last_created_at", data)
-        self.assertEqual(data["date"], today_str)
+        with patch("app.main.fetch_orders", return_value=(sample_df, "Mock Live Orders", [], [today_str])):
+            res = self.client.post("/api/incentive-plan/evaluate", json=payload)
+            self.assertEqual(res.status_code, 200)
+            data = res.json()
+            self.assertIn("last_created_at", data)
+            self.assertEqual(data["date"], today_str)
 
 
 if __name__ == "__main__":

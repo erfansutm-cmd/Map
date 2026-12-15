@@ -4,10 +4,13 @@ Verifies all 7 shifts, time boundary edge cases, DataFrame filtering,
 API endpoint parameters, and caching isolation.
 """
 import unittest
+from unittest.mock import patch
 import pandas as pd
 from fastapi.testclient import TestClient
 
 from app.main import app, ANALYSIS_JSON_CACHE
+from app.data_source import DAY_CACHE, QUERIED_DATES
+from tests.test_engine import make_sample_orders_df
 from app.shifts import (
     PRICING_SHIFTS,
     SHIFT_LIST,
@@ -101,6 +104,10 @@ class TestPricingShifts(unittest.TestCase):
     def test_api_data_shift_parameter_and_cache(self):
         """Test GET /api/data with shift parameter and isolated cache keys."""
         ANALYSIS_JSON_CACHE.clear()
+        df_sample = make_sample_orders_df("isfahan", n_orders=50)
+        df_sample["created_date"] = "2026-11-05"
+        DAY_CACHE[("isfahan", "DELIVERED", 2, "2026-11-05")] = df_sample
+        QUERIED_DATES.add(("isfahan", "DELIVERED", 2, "2026-11-05"))
 
         # Request shift_3
         res3 = self.client.get("/api/data?city=isfahan&start_date=2026-11-05&end_date=2026-11-05&shift=shift_3")
@@ -119,8 +126,13 @@ class TestPricingShifts(unittest.TestCase):
         # Verify separate cache entries exist
         self.assertGreaterEqual(len(ANALYSIS_JSON_CACHE), 2)
 
-    def test_incentive_plan_evaluation_shift(self):
+    @patch("app.main.fetch_orders")
+    def test_incentive_plan_evaluation_shift(self, mock_fetch):
         """Test POST /api/incentive-plan/evaluate with shift filter."""
+        sample_df = make_sample_orders_df("isfahan", n_orders=50)
+        sample_df["created_date"] = "2026-11-05"
+        mock_fetch.return_value = (sample_df, "Mock Live Orders", [], ["2026-11-05"])
+
         csv_hex = "hex_id,resolution\n882c1664cbfffff,8\n"
         csv_bikers = "biker_id\n1001\n1002\n"
 
@@ -130,7 +142,6 @@ class TestPricingShifts(unittest.TestCase):
             "hexagons_csv": csv_hex,
             "experiment_bikers_csv": csv_bikers,
             "shift": "shift_3",
-            "allow_fallback": True,
         }
 
         res = self.client.post("/api/incentive-plan/evaluate", json=payload)

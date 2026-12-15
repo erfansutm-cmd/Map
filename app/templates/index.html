@@ -539,11 +539,11 @@
 
       <!-- Prominent Database Connection Status Alert Banner for HexMap View -->
       <div id="hexmapDbStatusBanner" class="hexmap-db-status-banner" style="display:none;" role="alert">
-        <div class="db-status-icon">⚠️</div>
+        <div class="db-status-icon">❌</div>
         <div class="db-status-info">
-          <div class="db-status-title">Live ClickHouse Database Unreachable &bull; Showing Simulated Orders</div>
+          <div class="db-status-title" id="hexmapDbStatusTitle">Cannot Connect to Database</div>
           <div class="db-status-detail" id="hexmapDbStatusDetail">
-            Cannot query live orders from ClickHouse (<code>clickhouse.de.data.snapp.tech:8123</code>). Running on simulated fleet data. When running locally on Snapp VPN with valid <code>.env</code> credentials, real database orders load automatically. You can also upload a custom orders CSV.
+            Cannot connect to ClickHouse database. Please check your network or VPN connection and verify credentials in <code>.env</code>, or upload an orders CSV.
           </div>
         </div>
         <button type="button" class="btn-dismiss-db-banner" id="btnDismissDbBanner" title="Dismiss notice">&times;</button>

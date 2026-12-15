@@ -1821,13 +1821,8 @@ function updateCacheStatusUI(data) {
   if (!pill || !text) return;
 
   const src = data.data_source || '';
-  const isFallback = Boolean(data.is_fallback || src.includes('Simulated') || src.includes('Fallback') || src.includes('Dataset Engine'));
 
-  if (isFallback) {
-    pill.className = 'cache-status-pill simulated';
-    text.textContent = '⚠️ Simulated Data (DB Offline)';
-    pill.title = data.db_error || 'ClickHouse DB unreachable from cloud sandbox. Showing simulated orders.';
-  } else if (src.includes('Cached') || src.includes('0ms')) {
+  if (src.includes('Cached') || src.includes('0ms')) {
     pill.className = 'cache-status-pill live';
     text.textContent = '⚡ ClickHouse Cached (0ms)';
     pill.title = src;
@@ -1836,7 +1831,7 @@ function updateCacheStatusUI(data) {
     text.textContent = '🟢 ClickHouse Live';
     pill.title = src;
   } else {
-    pill.className = 'cache-status-pill';
+    pill.className = 'cache-status-pill live';
     text.textContent = '⚡ In-Memory Cache';
     pill.title = src;
   }
@@ -1844,15 +1839,9 @@ function updateCacheStatusUI(data) {
   // Update bottom drawer badge
   const slicerBadge = document.getElementById('slicerCacheBadge');
   if (slicerBadge) {
-    if (isFallback) {
-      slicerBadge.textContent = '⚠️ Simulated Data';
-      slicerBadge.className = 'slicer-cache-badge simulated';
-      slicerBadge.title = data.db_error || 'Database unreachable. Using simulated dataset.';
-    } else {
-      slicerBadge.textContent = '⚡ DB Connected';
-      slicerBadge.className = 'slicer-cache-badge';
-      slicerBadge.title = 'Live ClickHouse database connected.';
-    }
+    slicerBadge.textContent = '⚡ DB Connected';
+    slicerBadge.className = 'slicer-cache-badge';
+    slicerBadge.title = 'Live ClickHouse database connected.';
   }
 
   updateCalendarCacheStats();
@@ -1959,18 +1948,10 @@ function applyCityData(data, isNewCity = false) {
     closeSingleInspector();
   }
 
-  // Handle database connection alert banner
+  // Hide database connection alert banner if previously shown
   const banner = document.getElementById('hexmapDbStatusBanner');
-  const bannerDetail = document.getElementById('hexmapDbStatusDetail');
   if (banner) {
-    if (data.is_fallback) {
-      banner.style.display = 'flex';
-      if (bannerDetail && data.db_error) {
-        bannerDetail.innerHTML = `Cannot connect to ClickHouse: <code>${data.db_error}</code>.<br>Currently showing synthetic simulation orders. When run on Snapp corporate VPN with valid <code>.env</code> credentials, real database orders load automatically. You can also upload a custom CSV.`;
-      }
-    } else {
-      banner.style.display = 'none';
-    }
+    banner.style.display = 'none';
   }
 
   updateKpis(data.kpis, state.city, data.data_source);
@@ -2065,15 +2046,91 @@ async function loadCityData(city, isNewCity = false, forceRefresh = false, isSil
   } catch (err) {
     if (err.name === 'AbortError') return;
     console.error('Error loading city data:', err);
-    if (typeof showIncentiveToast === 'function') {
-      showIncentiveToast(`Data Load Error: ${err.message}`, 'error');
+
+    // Show prominent database connection error banner
+    const banner = document.getElementById('hexmapDbStatusBanner');
+    const bannerTitle = document.getElementById('hexmapDbStatusTitle');
+    const bannerDetail = document.getElementById('hexmapDbStatusDetail');
+    if (banner) {
+      banner.style.display = 'flex';
+      if (bannerTitle) bannerTitle.textContent = 'Cannot Connect to Database';
+      if (bannerDetail) {
+        bannerDetail.textContent = `Cannot connect to ClickHouse database: ${err.message}`;
+      }
     }
-    alert(`Could not load data for "${city}": ${err.message}`);
+
+    // Update Top Cache Status Pill to Error
+    const pill = document.getElementById('cacheStatusPill');
+    const text = document.getElementById('cacheStatusText');
+    if (pill && text) {
+      pill.className = 'cache-status-pill error';
+      text.textContent = '❌ Cannot Connect';
+      pill.title = err.message;
+    }
+
+    // Update bottom drawer badge to Error
+    const slicerBadge = document.getElementById('slicerCacheBadge');
+    if (slicerBadge) {
+      slicerBadge.className = 'slicer-cache-badge error';
+      slicerBadge.textContent = '❌ Cannot Connect';
+      slicerBadge.title = err.message;
+    }
+
+    // Clear any previous hexagon layers from map so no fake/stale data is visible
+    if (hexLayerGroup) hexLayerGroup.clearLayers();
+    if (labelLayerGroup) labelLayerGroup.clearLayers();
+    if (selectionBorderLayerGroup) selectionBorderLayerGroup.clearLayers();
+    state.polygons = [];
+    state.data = null;
+
+    resetKpisToDisconnected();
+
+    if (typeof showIncentiveToast === 'function') {
+      showIncentiveToast(`Database Connection Failed: ${err.message}`, 'error');
+    }
   } finally {
     if (!isSilent) {
       showLoading(false);
     }
   }
+}
+
+// Reset KPI cards and controls when database is disconnected
+function resetKpisToDisconnected() {
+  const haEl = document.getElementById('kpiHaPct');
+  if (haEl) {
+    haEl.textContent = '--%';
+    haEl.className = 'kpi-val';
+  }
+  const badgeEl = document.getElementById('citySlaBadge');
+  if (badgeEl) badgeEl.style.display = 'none';
+
+  const kpiSlowRatio = document.getElementById('kpiSlowRatio');
+  if (kpiSlowRatio) kpiSlowRatio.textContent = 'Disconnected';
+
+  const cityTotalOrdersLabel = document.getElementById('cityTotalOrdersLabel');
+  if (cityTotalOrdersLabel) cityTotalOrdersLabel.textContent = '0 Orders';
+
+  const haOrdersCountEl = document.getElementById('kpiHaOrdersCount');
+  if (haOrdersCountEl) haOrdersCountEl.textContent = '0';
+
+  const totalOrdersEl = document.getElementById('kpiTotalOrdersVal');
+  if (totalOrdersEl) totalOrdersEl.textContent = '0';
+
+  const meanDurEl = document.getElementById('kpiMeanDuration');
+  if (meanDurEl) meanDurEl.textContent = '-- min';
+
+  const meanFareEl = document.getElementById('kpiMeanFare');
+  if (meanFareEl) meanFareEl.textContent = '0';
+
+  const meanIncEl = document.getElementById('kpiMeanIncentive');
+  if (meanIncEl) meanIncEl.textContent = '+0 inc';
+
+  const bottlenecksList = document.getElementById('bottlenecksList');
+  if (bottlenecksList) bottlenecksList.innerHTML = '<div style="font-size:11px;color:#ef4444;padding:8px">Cannot connect to database</div>';
+
+  const daysRow = document.getElementById('slicerDaysRow');
+  if (daysRow) daysRow.innerHTML = '<span style="font-size:11px;color:#ef4444;padding:8px">Cannot connect to ClickHouse database</span>';
 }
 
 // Dynamically rescale Primary Metric (SLA breach / Mean duration / City HA share / Biker Fare) and Min Orders filter sliders to the max in active data

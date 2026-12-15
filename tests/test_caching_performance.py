@@ -3,7 +3,7 @@ import unittest
 from fastapi.testclient import TestClient
 import pandas as pd
 
-from app.main import app, ANALYSIS_JSON_CACHE, FALLBACK_DAY_CACHE
+from app.main import app, ANALYSIS_JSON_CACHE
 from app.data_source import DAY_CACHE, QUERIED_DATES, clear_day_cache
 from app.file_cache import (
     load_df_from_file,
@@ -12,47 +12,55 @@ from app.file_cache import (
     load_analysis_from_file,
     save_analysis_to_file,
 )
+from tests.test_engine import make_sample_orders_df
 
 
 class TestCachingPerformance(unittest.TestCase):
     def setUp(self):
         clear_day_cache()
-        FALLBACK_DAY_CACHE.clear()
         ANALYSIS_JSON_CACHE.clear()
         self.client = TestClient(app)
 
     def tearDown(self):
         clear_day_cache()
-        FALLBACK_DAY_CACHE.clear()
         ANALYSIS_JSON_CACHE.clear()
 
     def test_fetch_saves_to_disk_and_memory_immediately(self):
-        """On each fetch, every missing day is saved to both in-memory cache and persistent disk cache."""
+        """When ClickHouse is offline, requesting uncached data returns 503 with Cannot connect."""
         city = "isfahan"
         start_date = "2026-10-22"
         end_date = "2026-10-25"
 
         # Verify nothing in disk or memory initially
         self.assertIsNone(load_df_from_file("orders", (city, "2026-10-22")))
-        self.assertNotIn((city, "2026-10-22"), FALLBACK_DAY_CACHE)
 
-        # Trigger fetch
+        # Trigger fetch without DB connection
         res = self.client.get(f"/api/data?city={city}&start_date={start_date}&end_date={end_date}")
-        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.status_code, 503)
+        self.assertIn("Cannot connect to ClickHouse database", res.json()["detail"])
 
-        # Verify all 4 days are immediately in memory cache
+        # When data is in DAY_CACHE (e.g. via CSV upload or pre-cached partition)
         for d in ["2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25"]:
-            self.assertIn((city, d), FALLBACK_DAY_CACHE)
-            # Verify also saved to persistent disk cache
-            cached_disk = load_df_from_file("orders", (city, d))
-            self.assertIsNotNone(cached_disk, f"Day {d} was not saved to disk cache")
-            self.assertGreater(len(cached_disk), 0)
+            df_day = make_sample_orders_df(city, n_orders=25)
+            df_day["created_date"] = d
+            DAY_CACHE[(city, "DELIVERED", 2, d)] = df_day
+            QUERIED_DATES.add((city, "DELIVERED", 2, d))
+            save_df_to_file("orders", (city, "DELIVERED", 2, d), df_day)
+
+        res2 = self.client.get(f"/api/data?city={city}&start_date={start_date}&end_date={end_date}")
+        self.assertEqual(res2.status_code, 200)
 
     def test_add_remove_data_speed(self):
         """Adding and removing days operates with ultra-high speed (<15ms) via memoized caches."""
         city = "shiraz"
         start_date = "2026-10-22"
         end_date = "2026-10-26"
+        dates = ["2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25", "2026-10-26"]
+        for d in dates:
+            df_day = make_sample_orders_df(city, n_orders=25)
+            df_day["created_date"] = d
+            DAY_CACHE[(city, "DELIVERED", 2, d)] = df_day
+            QUERIED_DATES.add((city, "DELIVERED", 2, d))
 
         # 1st request: fetch and cache
         r1 = self.client.get(f"/api/data?city={city}&start_date={start_date}&end_date={end_date}")
@@ -92,12 +100,16 @@ class TestCachingPerformance(unittest.TestCase):
     def test_clear_all_caches_endpoint(self):
         """Clearing caches flushes memory and disk caches."""
         city = "isfahan"
-        self.client.get(f"/api/data?city={city}&start_date=2026-10-22&end_date=2026-10-23")
-        self.assertGreater(len(FALLBACK_DAY_CACHE), 0)
+        df_day = make_sample_orders_df(city, n_orders=25)
+        df_day["created_date"] = "2026-10-22"
+        DAY_CACHE[(city, "DELIVERED", 2, "2026-10-22")] = df_day
+        QUERIED_DATES.add((city, "DELIVERED", 2, "2026-10-22"))
+
+        self.client.get(f"/api/data?city={city}&start_date=2026-10-22&end_date=2026-10-22")
+        self.assertGreater(len(DAY_CACHE), 0)
 
         r_clear = self.client.post("/api/cache/clear")
         self.assertEqual(r_clear.status_code, 200)
-        self.assertEqual(len(FALLBACK_DAY_CACHE), 0)
         self.assertEqual(len(ANALYSIS_JSON_CACHE), 0)
         self.assertEqual(len(DAY_CACHE), 0)
 
@@ -157,8 +169,8 @@ class TestCachingPerformance(unittest.TestCase):
         self.assertNotIn("legendTitle", html)
         self.assertNotIn("Orders exceeding 30 min contractual accept", html)
 
-    def test_db_status_banner_and_fallback_flag(self):
-        """Verify hexmap contains DB connection status banner and backend flags fallback mode."""
+    def test_db_status_banner_and_cannot_connect_status(self):
+        """Verify hexmap contains DB connection status banner and backend returns 503 when DB is offline."""
         with open("app/templates/index.html", "r", encoding="utf-8") as f:
             html = f.read()
         self.assertIn('id="hexmapDbStatusBanner"', html)
@@ -167,14 +179,11 @@ class TestCachingPerformance(unittest.TestCase):
         with open("app/static/css/app.css", "r", encoding="utf-8") as f:
             css = f.read()
         self.assertIn(".hexmap-db-status-banner", css)
-        self.assertIn(".cache-status-pill.simulated", css)
+        self.assertIn(".cache-status-pill.error", css)
 
         res = self.client.get("/api/data?city=isfahan&start_date=2026-11-05&end_date=2026-11-05&force_refresh=true")
-        self.assertEqual(res.status_code, 200)
-        data = res.json()
-        self.assertTrue(data.get("is_fallback"))
-        self.assertIsNotNone(data.get("db_error"))
-        self.assertIn("Simulated Fallback", data.get("data_source"))
+        self.assertEqual(res.status_code, 503)
+        self.assertIn("Cannot connect to ClickHouse database", res.json()["detail"])
 
 
 if __name__ == "__main__":

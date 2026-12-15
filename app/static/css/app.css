@@ -1060,6 +1060,17 @@ html, body {
   background: #f59e0b;
 }
 
+.cache-status-pill.error {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #f87171;
+}
+
+.cache-status-pill.error .cache-dot {
+  background: #ef4444;
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.6);
+}
+
 /* HexMap DB Status Alert Banner */
 .hexmap-db-status-banner {
   position: absolute;
@@ -1071,9 +1082,9 @@ html, body {
   background: rgba(24, 24, 27, 0.94);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(245, 158, 11, 0.4);
+  border: 1px solid rgba(239, 68, 68, 0.6);
   border-radius: 10px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 16px rgba(245, 158, 11, 0.15);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 16px rgba(239, 68, 68, 0.25);
   padding: 8px 14px;
   display: flex;
   align-items: center;
@@ -1092,7 +1103,7 @@ html, body {
 .hexmap-db-status-banner .db-status-title {
   font-size: 12px;
   font-weight: 700;
-  color: #fbbf24;
+  color: #ef4444;
   margin-bottom: 2px;
 }
 
@@ -1131,6 +1142,12 @@ html, body {
   background: rgba(245, 158, 11, 0.16);
   border-color: rgba(245, 158, 11, 0.4);
   color: #fbbf24;
+}
+
+.slicer-cache-badge.error {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #f87171;
 }
 
 .bar-date-input {
