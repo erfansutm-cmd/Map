@@ -178,6 +178,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initBikerCalendarUI();
   probeVoyagerApiKey();
   initSessionDialog();
+  setupBottomSlicerDrawer();
 
   window.addEventListener('resize', () => {
     if (map) map.invalidateSize();
@@ -536,6 +537,19 @@ function setupEventListeners() {
         setPendingChanges(true);
       } else if (state.stagedStartDate === state.startDate && state.stagedEndDate === state.endDate) {
         setPendingChanges(false);
+      }
+    });
+  }
+
+  // Click on top Shift Widget Card expands the Bottom Slicer Drawer
+  const btnShiftTrigger = document.getElementById('btnShiftSelectorTrigger');
+  if (btnShiftTrigger) {
+    btnShiftTrigger.addEventListener('click', () => {
+      const drawer = document.getElementById('bottomSlicerDrawer');
+      if (drawer) {
+        drawer.classList.add('open');
+        const toggleLabel = document.getElementById('slicerToggleText');
+        if (toggleLabel) toggleLabel.textContent = 'Tap to Collapse';
       }
     });
   }
@@ -1860,7 +1874,8 @@ let currentFetchController = null;
 
 function buildClientCacheKey(city, threshold, minOrders, customerId, startDate, endDate, selectedDates, shift = 'all') {
   const datesPart = (selectedDates && selectedDates.length > 0) ? selectedDates.slice().sort().join(',') : 'ALL';
-  return `${city}_${threshold}_${minOrders}_${customerId}_${startDate}_${endDate}_${datesPart}_${shift}`;
+  const shiftPart = (shift && shift !== 'all') ? (Array.isArray(shift) ? shift.slice().sort().join(',') : shift.split(',').sort().join(',')) : 'all';
+  return `${city}_${threshold}_${minOrders}_${customerId}_${startDate}_${endDate}_${datesPart}_${shiftPart}`;
 }
 
 // Apply fetched or cached city data to state and UI
@@ -1917,6 +1932,7 @@ function applyCityData(data, isNewCity = false) {
     centerAndZoomMap(false);
   }
 
+  syncSlicerFromData(data);
   updateLegend();
   updateResolutionUI();
 }
@@ -2423,6 +2439,419 @@ async function selectWeekends() {
       }, 120);
     }
   }
+}
+
+// =========================================================================
+// Power BI Style Bottom Slicer Panel (Tehran Shifts & Analysis Days)
+// =========================================================================
+const SHIFT_KEYS = ['shift_1', 'shift_2', 'shift_3', 'shift_4', 'shift_5', 'shift_6', 'shift_7'];
+
+const PRICING_SHIFTS_CLIENT = {
+  shift_1: { duration: 9 },
+  shift_2: { duration: 3 },
+  shift_3: { duration: 3 },
+  shift_4: { duration: 2 },
+  shift_5: { duration: 2 },
+  shift_6: { duration: 3 },
+  shift_7: { duration: 2 },
+};
+
+let shiftSlicerState = {
+  selectedShifts: new Set(SHIFT_KEYS), // Default all shifts selected
+  lastClickedShiftIndex: 0,
+};
+
+let daySlicerState = {
+  selectedDays: new Set(), // Default no pre-selected days
+  lastClickedDayIndex: 0,
+};
+
+let slicerUpdateDebounceTimer = null;
+
+function formatShiftSummary() {
+  const count = shiftSlicerState.selectedShifts.size;
+  if (count === 7 || count === 0) {
+    return 'All Shifts (24h)';
+  }
+  if (count === 1) {
+    const sId = Array.from(shiftSlicerState.selectedShifts)[0];
+    const meta = SHIFT_METADATA[sId];
+    return meta ? `${meta.badge}` : sId;
+  }
+  // Multiple selected
+  let totalHours = 0;
+  const numList = [];
+  SHIFT_KEYS.forEach(k => {
+    if (shiftSlicerState.selectedShifts.has(k)) {
+      numList.push(k.replace('shift_', ''));
+      const meta = PRICING_SHIFTS_CLIENT[k];
+      if (meta) totalHours += meta.duration;
+    }
+  });
+  return `${count} Shifts: S${numList.join(',S')} (${totalHours}h)`;
+}
+
+function renderShiftSlicerUI() {
+  const container = document.getElementById('slicerShiftsRow');
+  if (!container) return;
+
+  const count = shiftSlicerState.selectedShifts.size;
+  const allSelected = count === 7 || count === 0;
+
+  container.querySelectorAll('.slicer-card.shift-box').forEach(card => {
+    const sId = card.dataset.shift;
+    const isAct = allSelected || shiftSlicerState.selectedShifts.has(sId);
+    card.classList.toggle('active', isAct);
+    const ind = card.querySelector('.slicer-check-icon');
+    if (ind) ind.textContent = isAct ? '✓' : '';
+  });
+
+  const sumPill = document.getElementById('slicerSummaryShifts');
+  if (sumPill) {
+    sumPill.textContent = formatShiftSummary();
+  }
+
+  // Sync with top bar badge
+  const topBadge = document.getElementById('shiftHoursBadge');
+  if (topBadge) {
+    topBadge.textContent = formatShiftSummary();
+  }
+  const topLabel = document.getElementById('shiftTriggerLabel');
+  if (topLabel) {
+    topLabel.textContent = formatShiftSummary();
+  }
+}
+
+function onShiftCardClick(e, shiftId, index) {
+  e.preventDefault();
+
+  if (e.shiftKey) {
+    // Power BI Shift+Click: Multi-select range from last clicked to current
+    const start = Math.min(shiftSlicerState.lastClickedShiftIndex, index);
+    const end = Math.max(shiftSlicerState.lastClickedShiftIndex, index);
+    for (let i = start; i <= end; i++) {
+      shiftSlicerState.selectedShifts.add(SHIFT_KEYS[i]);
+    }
+  } else if (e.ctrlKey || e.metaKey) {
+    // Power BI Ctrl/Cmd+Click: Toggle individual shift
+    if (shiftSlicerState.selectedShifts.has(shiftId)) {
+      if (shiftSlicerState.selectedShifts.size > 1) {
+        shiftSlicerState.selectedShifts.delete(shiftId);
+      }
+    } else {
+      shiftSlicerState.selectedShifts.add(shiftId);
+    }
+  } else {
+    // Power BI Regular Click: Single-select ONLY this shift!
+    shiftSlicerState.selectedShifts.clear();
+    shiftSlicerState.selectedShifts.add(shiftId);
+  }
+
+  shiftSlicerState.lastClickedShiftIndex = index;
+  renderShiftSlicerUI();
+  triggerFastSlicerUpdate();
+}
+
+function renderDaySlicerCards() {
+  const container = document.getElementById('slicerDaysRow');
+  if (!container) return;
+
+  const dailyStats = state.dailyStats || [];
+  if (dailyStats.length === 0) {
+    container.innerHTML = '<span style="font-size:11px;color:#94a3b8;padding:8px">No day breakdown available</span>';
+    return;
+  }
+
+  container.innerHTML = dailyStats.map((d, index) => {
+    const isSelected = daySlicerState.selectedDays.has(d.date);
+    const dObj = new Date(d.date + 'T12:00:00');
+    const dow = dObj.toLocaleDateString('en-US', { weekday: 'short' });
+    const formatted = dObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const breachColor = d.pct > 35 ? '#ef4444' : d.pct > 20 ? '#f59e0b' : '#10b981';
+
+    return `
+      <div class="slicer-day-card ${isSelected ? 'active' : ''}" data-date="${d.date}" data-index="${index}" title="${d.label}: ${d.orders} orders, HA${state.threshold}: ${d.pct.toFixed(1)}%">
+        <div class="slicer-day-date">
+          <span>${formatted}</span>
+          <span class="slicer-day-dow">${dow}</span>
+        </div>
+        <div class="slicer-day-orders">${(d.orders || 0).toLocaleString()} ord</div>
+        <div class="slicer-day-ha" style="color:${breachColor}">HA${state.threshold}: <b>${d.pct.toFixed(1)}%</b></div>
+        <div class="slicer-card-indicator">
+          <span class="slicer-check-icon">${isSelected ? '✓' : ''}</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  container.querySelectorAll('.slicer-day-card').forEach(card => {
+    card.addEventListener('click', (e) => {
+      const dateStr = card.dataset.date;
+      const idx = parseInt(card.dataset.index, 10);
+      onDayCardClick(e, dateStr, idx);
+    });
+  });
+
+  updateSlicerSummaryPills();
+}
+
+function syncDaySlicerActiveClasses() {
+  const container = document.getElementById('slicerDaysRow');
+  if (!container) return;
+
+  container.querySelectorAll('.slicer-day-card').forEach(card => {
+    const d = card.dataset.date;
+    const isAct = daySlicerState.selectedDays.has(d);
+    card.classList.toggle('active', isAct);
+    const ind = card.querySelector('.slicer-check-icon');
+    if (ind) ind.textContent = isAct ? '✓' : '';
+  });
+
+  updateSlicerSummaryPills();
+}
+
+function onDayCardClick(e, dateStr, index) {
+  e.preventDefault();
+  const allDates = state.allDates || [];
+
+  if (e.shiftKey) {
+    // Power BI Shift+Click: Multi-select range from last clicked to current
+    const start = Math.min(daySlicerState.lastClickedDayIndex, index);
+    const end = Math.max(daySlicerState.lastClickedDayIndex, index);
+    for (let i = start; i <= end; i++) {
+      if (allDates[i]) {
+        daySlicerState.selectedDays.add(allDates[i]);
+      }
+    }
+  } else if (e.ctrlKey || e.metaKey) {
+    // Power BI Ctrl/Cmd+Click: Toggle individual day
+    if (daySlicerState.selectedDays.has(dateStr)) {
+      daySlicerState.selectedDays.delete(dateStr);
+    } else {
+      daySlicerState.selectedDays.add(dateStr);
+    }
+  } else {
+    // Power BI Regular Click: Single-select ONLY this day!
+    daySlicerState.selectedDays.clear();
+    daySlicerState.selectedDays.add(dateStr);
+  }
+
+  daySlicerState.lastClickedDayIndex = index;
+  syncDaySlicerActiveClasses();
+  syncDayPillsActiveClasses();
+  triggerFastSlicerUpdate();
+}
+
+function updateSlicerSummaryPills() {
+  const dayPill = document.getElementById('slicerSummaryDays');
+  if (!dayPill) return;
+
+  const count = daySlicerState.selectedDays.size;
+  const total = (state.allDates || []).length;
+
+  if (count === 0) {
+    dayPill.textContent = 'Select Days (0)';
+    dayPill.classList.remove('has-selection');
+  } else if (count === total && total > 0) {
+    dayPill.textContent = `All ${total} Days`;
+    dayPill.classList.add('has-selection');
+  } else {
+    dayPill.textContent = `${count} Day${count > 1 ? 's' : ''} Selected`;
+    dayPill.classList.add('has-selection');
+  }
+
+  const sub = document.getElementById('slicerDaysSubTitle');
+  if (sub) {
+    if (count === 0) {
+      sub.textContent = 'Click to select single day • Shift+Click for range • No default';
+    } else {
+      sub.textContent = `${count} of ${total} days selected • Shift+Click for range`;
+    }
+  }
+}
+
+function triggerFastSlicerUpdate() {
+  clearTimeout(slicerUpdateDebounceTimer);
+
+  // Compute shift canonical parameter
+  const shiftList = Array.from(shiftSlicerState.selectedShifts);
+  const shiftParam = (shiftList.length === 7 || shiftList.length === 0) ? 'all' : shiftList.sort().join(',');
+  state.shift = shiftParam;
+  state.stagedShift = shiftParam;
+
+  // Compute days parameter
+  const dayList = Array.from(daySlicerState.selectedDays).sort();
+  state.selectedDates = dayList;
+
+  // Fast client-cache lookup for 0ms instant display
+  const cacheKey = buildClientCacheKey(
+    state.city,
+    state.threshold,
+    state.minOrders,
+    state.customerId,
+    state.startDate,
+    state.endDate,
+    state.selectedDates,
+    state.shift
+  );
+
+  const cacheBadge = document.getElementById('slicerCacheBadge');
+
+  if (clientDataCache.has(cacheKey)) {
+    const t0 = performance.now();
+    const cachedData = clientDataCache.get(cacheKey);
+    applyCityData(cachedData, false);
+    const dur = Math.round(performance.now() - t0);
+    if (cacheBadge) {
+      cacheBadge.textContent = `⚡ Cached (${dur}ms)`;
+      cacheBadge.style.color = '#34d399';
+    }
+    return;
+  }
+
+  // Debounce network load by 35ms to allow smooth rapid Shift+clicking
+  slicerUpdateDebounceTimer = setTimeout(async () => {
+    const t0 = performance.now();
+    if (cacheBadge) {
+      cacheBadge.textContent = '⚡ Slicing...';
+      cacheBadge.style.color = '#f59e0b';
+    }
+
+    try {
+      await loadCityData(state.city, false, false, true);
+      const dur = Math.round(performance.now() - t0);
+      if (cacheBadge) {
+        cacheBadge.textContent = `⚡ RAM (${dur}ms)`;
+        cacheBadge.style.color = '#34d399';
+      }
+    } catch (err) {
+      if (cacheBadge) {
+        cacheBadge.textContent = 'Error';
+        cacheBadge.style.color = '#ef4444';
+      }
+    }
+  }, 35);
+}
+
+function syncSlicerFromData(data) {
+  // Sync shifts
+  if (data.shift && data.shift.id) {
+    if (data.shift.id === 'all') {
+      shiftSlicerState.selectedShifts = new Set(SHIFT_KEYS);
+    } else {
+      const parts = data.shift.id.split(',').map(s => s.trim().toLowerCase());
+      shiftSlicerState.selectedShifts = new Set(parts);
+    }
+  }
+  renderShiftSlicerUI();
+
+  // Sync days cards
+  renderDaySlicerCards();
+  updateSlicerSummaryPills();
+}
+
+function setupBottomSlicerDrawer() {
+  const drawer = document.getElementById('bottomSlicerDrawer');
+  const handle = document.getElementById('slicerDrawerHandle');
+  if (!drawer || !handle) return;
+
+  handle.addEventListener('click', (e) => {
+    if (e.target.closest('button') || e.target.closest('a')) return;
+    drawer.classList.toggle('open');
+    const isOpen = drawer.classList.contains('open');
+    const toggleLabel = document.getElementById('slicerToggleText');
+    if (toggleLabel) {
+      toggleLabel.textContent = isOpen ? 'Tap to Collapse' : 'Tap to Expand';
+    }
+  });
+
+  // Shift action buttons
+  document.getElementById('btnShiftSelectAll')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    shiftSlicerState.selectedShifts = new Set(SHIFT_KEYS);
+    renderShiftSlicerUI();
+    triggerFastSlicerUpdate();
+  });
+
+  document.getElementById('btnShiftDeselectAll')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    shiftSlicerState.selectedShifts.clear();
+    renderShiftSlicerUI();
+    triggerFastSlicerUpdate();
+  });
+
+  document.getElementById('btnShiftPresetPeaks')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    shiftSlicerState.selectedShifts = new Set(['shift_3', 'shift_6']);
+    renderShiftSlicerUI();
+    triggerFastSlicerUpdate();
+  });
+
+  document.getElementById('btnShiftPresetDaytime')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    shiftSlicerState.selectedShifts = new Set(['shift_2', 'shift_3', 'shift_4', 'shift_5']);
+    renderShiftSlicerUI();
+    triggerFastSlicerUpdate();
+  });
+
+  document.getElementById('btnShiftPresetNight')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    shiftSlicerState.selectedShifts = new Set(['shift_1', 'shift_7']);
+    renderShiftSlicerUI();
+    triggerFastSlicerUpdate();
+  });
+
+  // Shift cards click
+  const shiftCards = document.querySelectorAll('#slicerShiftsRow .slicer-card.shift-box');
+  shiftCards.forEach((card, idx) => {
+    card.addEventListener('click', (e) => {
+      const sId = card.dataset.shift;
+      onShiftCardClick(e, sId, idx);
+    });
+  });
+
+  // Day action buttons
+  document.getElementById('btnDaySelectAll')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    daySlicerState.selectedDays = new Set(state.allDates || []);
+    syncDaySlicerActiveClasses();
+    syncDayPillsActiveClasses();
+    triggerFastSlicerUpdate();
+  });
+
+  document.getElementById('btnDayDeselectAll')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    daySlicerState.selectedDays.clear();
+    syncDaySlicerActiveClasses();
+    syncDayPillsActiveClasses();
+    triggerFastSlicerUpdate();
+  });
+
+  document.getElementById('btnDayPresetWeekdays')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const allDates = state.allDates || [];
+    const weekdays = allDates.filter(d => {
+      const dow = new Date(d + 'T12:00:00').getDay();
+      return dow >= 1 && dow <= 5;
+    });
+    daySlicerState.selectedDays = new Set(weekdays);
+    syncDaySlicerActiveClasses();
+    syncDayPillsActiveClasses();
+    triggerFastSlicerUpdate();
+  });
+
+  document.getElementById('btnDayPresetWeekends')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const allDates = state.allDates || [];
+    const weekends = allDates.filter(d => {
+      const dow = new Date(d + 'T12:00:00').getDay();
+      return dow === 0 || dow === 6;
+    });
+    daySlicerState.selectedDays = new Set(weekends);
+    syncDaySlicerActiveClasses();
+    syncDayPillsActiveClasses();
+    triggerFastSlicerUpdate();
+  });
 }
 
 // Helpers for Citywide HA Share Calculation & Color Interpolation

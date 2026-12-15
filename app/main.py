@@ -41,6 +41,7 @@ from app.incentive_eval import (
 from app.shifts import (
     get_shift_info,
     normalize_shift_id,
+    normalize_shifts,
     get_available_shifts,
     filter_orders_by_shift,
     PRICING_SHIFTS,
@@ -357,8 +358,9 @@ def get_city_data(
         city_key = city_info["key"]
         all_req_dates = get_dates_between(start_date, end_date)
         active_dates_tuple = tuple(sorted(selected_dates if selected_dates is not None else all_req_dates))
-        canonical_shift = normalize_shift_id(shift)
-        shift_info = get_shift_info(canonical_shift)
+        canonical_shifts = normalize_shifts(shift)
+        canonical_shifts_key = ",".join(canonical_shifts)
+        shift_info = get_shift_info(canonical_shifts)
 
         analysis_cache_key = (
             city_key,
@@ -369,7 +371,7 @@ def get_city_data(
             res_min,
             res_max,
             active_dates_tuple,
-            canonical_shift,
+            canonical_shifts_key,
         )
 
         if not force_refresh:
@@ -426,8 +428,8 @@ def get_city_data(
                 )
 
         total_orders_all_shifts = len(df)
-        if canonical_shift != "all":
-            df = filter_orders_by_shift(df, canonical_shift)
+        if canonical_shifts != ["all"]:
+            df = filter_orders_by_shift(df, canonical_shifts)
             daily_breakdown = compute_daily_breakdown(df, all_dates, threshold)
         total_orders_in_shift = len(df)
 
@@ -738,7 +740,7 @@ def export_biker_rides_csv_endpoint(payload: Dict[str, Any]):
             pass
 
     shift = str(payload.get("shift") or "all").strip().lower()
-    canonical_shift = normalize_shift_id(shift)
+    canonical_shifts = normalize_shifts(shift)
 
     try:
         df, _, _, _ = fetch_orders(
@@ -757,8 +759,8 @@ def export_biker_rides_csv_endpoint(payload: Dict[str, Any]):
             threshold=settings.DEFAULT_THRESHOLD,
         )
 
-    if canonical_shift != "all":
-        df = filter_orders_by_shift(df, canonical_shift)
+    if canonical_shifts != ["all"]:
+        df = filter_orders_by_shift(df, canonical_shifts)
 
     csv_content, count = generate_biker_rides_csv(
         df=df,
@@ -831,9 +833,9 @@ def preview_biker_rides_endpoint(payload: Dict[str, Any]):
         )
 
     shift = str(payload.get("shift") or "all").strip().lower()
-    canonical_shift = normalize_shift_id(shift)
-    if canonical_shift != "all":
-        df = filter_orders_by_shift(df, canonical_shift)
+    canonical_shifts = normalize_shifts(shift)
+    if canonical_shifts != ["all"]:
+        df = filter_orders_by_shift(df, canonical_shifts)
 
     raw_sample = (
         payload.get("sample_size")
@@ -920,9 +922,9 @@ def export_biker_rides_csv_get(
             threshold=settings.DEFAULT_THRESHOLD,
         )
 
-    canonical_shift = normalize_shift_id(shift)
-    if canonical_shift != "all":
-        df = filter_orders_by_shift(df, canonical_shift)
+    canonical_shifts = normalize_shifts(shift)
+    if canonical_shifts != ["all"]:
+        df = filter_orders_by_shift(df, canonical_shifts)
 
     csv_content, count = generate_biker_rides_csv(
         df=df,
@@ -1069,8 +1071,10 @@ def evaluate_incentive_plan_endpoint(payload: Dict[str, Any], response: Response
 
     # Fetch orders for that single date without caching
     allow_fallback = bool(payload.get("allow_fallback", False) or os.getenv("ALLOW_INCENTIVE_FALLBACK", "false").lower() == "true")
-    shift = str(payload.get("shift") or "all").strip().lower()
-    canonical_shift = normalize_shift_id(shift)
+    shift = payload.get("shift") or "all"
+    canonical_shifts = normalize_shifts(shift)
+    canonical_shifts_key = ",".join(canonical_shifts)
+    shift_info = get_shift_info(canonical_shifts)
 
     try:
         df, data_source_label, _, _ = fetch_orders(
@@ -1097,8 +1101,8 @@ def evaluate_incentive_plan_endpoint(payload: Dict[str, Any], response: Response
                 detail=f"Database Connection Error: Unable to query ClickHouse database for {city.upper()} on {target_date}. Please check network connectivity, VPN, and ClickHouse credentials in .env. Details: {e}"
             )
 
-    if canonical_shift != "all":
-        df = filter_orders_by_shift(df, canonical_shift)
+    if canonical_shifts != ["all"]:
+        df = filter_orders_by_shift(df, canonical_shifts)
 
     results = evaluate_incentive_plan(
         df=df,
@@ -1108,7 +1112,7 @@ def evaluate_incentive_plan_endpoint(payload: Dict[str, Any], response: Response
         city=city,
         date=target_date,
         layer=layer,
-        shift=canonical_shift,
+        shift=canonical_shifts_key,
     )
 
     last_created_at = getattr(df, "attrs", {}).get("last_created_at", None)

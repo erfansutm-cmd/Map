@@ -146,6 +146,70 @@ class TestPricingShifts(unittest.TestCase):
         csv_text = res_csv.text
         self.assertIn("Shift 3", csv_text)
 
+    def test_normalize_shifts_multi(self):
+        """Test multi-shift parsing, normalization, and deduplication."""
+        from app.shifts import normalize_shifts
+        self.assertEqual(normalize_shifts("all"), ["all"])
+        self.assertEqual(normalize_shifts("shift_3,shift_6"), ["shift_3", "shift_6"])
+        self.assertEqual(normalize_shifts("6,3,3"), ["shift_3", "shift_6"])
+        self.assertEqual(normalize_shifts(["shift_6", "shift_1"]), ["shift_1", "shift_6"])
+        # All 7 shifts normalized should return ['all']
+        all_7 = ["shift_1", "shift_2", "shift_3", "shift_4", "shift_5", "shift_6", "shift_7"]
+        self.assertEqual(normalize_shifts(all_7), ["all"])
+
+    def test_composite_shift_info(self):
+        """Test composite shift info generation for combined shifts."""
+        from app.shifts import get_shift_info
+        info_combo = get_shift_info("shift_3,shift_6")
+        self.assertEqual(info_combo["duration_hours"], 6)  # 3h + 3h
+        self.assertIn("2 Shifts", info_combo["badge"])
+        self.assertIn("12:00", info_combo["label"])
+        self.assertIn("19:00", info_combo["label"])
+
+    def test_multi_shift_filtering(self):
+        """Verify DataFrame filtering matches orders in any of the selected shifts."""
+        from app.shifts import filter_orders_by_shift
+        df = pd.DataFrame({
+            "order_id": [1, 2, 3, 4],
+            "created_at": [
+                "2026-11-05 08:30:00",  # Shift 1
+                "2026-11-05 13:00:00",  # Shift 3
+                "2026-11-05 16:00:00",  # Shift 4
+                "2026-11-05 20:00:00",  # Shift 6
+            ]
+        })
+        # Select Shift 1 and Shift 6
+        res = filter_orders_by_shift(df, ["shift_1", "shift_6"])
+        self.assertEqual(res["order_id"].tolist(), [1, 4])
+
+    def test_bottom_slicer_dom_and_css(self):
+        """Verify bottom expandable slicer elements and Power BI multi-select controls exist."""
+        with open("app/templates/index.html", "r", encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn('id="bottomSlicerDrawer"', html)
+        self.assertIn('id="slicerDrawerHandle"', html)
+        self.assertIn('id="slicerDrawerContent"', html)
+        self.assertIn('id="slicerShiftsRow"', html)
+        self.assertIn('id="slicerDaysRow"', html)
+        self.assertIn('id="btnShiftSelectAll"', html)
+        self.assertIn('id="btnShiftDeselectAll"', html)
+        self.assertIn('id="btnDaySelectAll"', html)
+        self.assertIn('id="btnDayDeselectAll"', html)
+
+        with open("app/static/css/app.css", "r", encoding="utf-8") as f:
+            css = f.read()
+        self.assertIn(".bottom-slicer-drawer", css)
+        self.assertIn(".slicer-drawer-handle", css)
+        self.assertIn(".slicer-card", css)
+        self.assertIn(".slicer-day-card", css)
+
+        with open("app/static/js/app.js", "r", encoding="utf-8") as f:
+            js = f.read()
+        self.assertIn("setupBottomSlicerDrawer", js)
+        self.assertIn("onShiftCardClick", js)
+        self.assertIn("onDayCardClick", js)
+        self.assertIn("e.shiftKey", js)
+
 
 if __name__ == "__main__":
     unittest.main()

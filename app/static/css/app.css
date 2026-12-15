@@ -804,6 +804,260 @@ html, body {
   border-color: #f59e0b;
 }
 
+/* Multi-Shift Popover & Checkbox Cards */
+.shift-trigger-wrapper {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.shift-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 460px;
+  max-width: calc(100vw - 32px);
+  background: #1e293b;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 12px;
+  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.7);
+  padding: 14px 16px;
+  z-index: 2500;
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+  color: #f8fafc;
+}
+
+.shift-popover.open {
+  display: flex;
+}
+
+.shift-popover-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding-bottom: 8px;
+}
+
+.shift-quick-presets {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding-bottom: 2px;
+}
+
+.btn-shift-preset {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #cbd5e1;
+  padding: 4px 9px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.btn-shift-preset:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.btn-shift-preset.active {
+  background: rgba(37, 99, 235, 0.25);
+  border-color: #3b82f6;
+  color: #93c5fd;
+}
+
+.shift-cards-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 310px;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+.shift-card-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 8px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  user-select: none;
+}
+
+.shift-card-item:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.24);
+  transform: translateY(-1px);
+}
+
+.shift-card-item.active {
+  background: rgba(37, 99, 235, 0.18);
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.3);
+}
+
+.shift-card-item.active.is-peak {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.3);
+}
+
+.shift-card-checkbox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.shift-card-checkbox input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  cursor: pointer;
+  accent-color: #2563eb;
+  border-radius: 4px;
+}
+
+.shift-card-item.is-peak .shift-card-checkbox input[type="checkbox"] {
+  accent-color: #f59e0b;
+}
+
+.shift-card-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.shift-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.shift-card-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f8fafc;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.shift-card-duration {
+  font-size: 10px;
+  font-weight: 700;
+  color: #94a3b8;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 1px 6px;
+  border-radius: 4px;
+  letter-spacing: 0.2px;
+}
+
+.shift-card-time {
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 600;
+  color: #93c5fd;
+}
+
+.shift-card-item.is-peak .shift-card-time {
+  color: #fcd34d;
+}
+
+.peak-tag {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #f59e0b;
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  padding: 1px 5px;
+  border-radius: 4px;
+  letter-spacing: 0.2px;
+}
+
+.shift-popover-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 8px;
+}
+
+.shift-summary-text {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.shift-footer-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+/* Incentive Plan Shifts Checkboxes */
+.inc-shifts-checkbox-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.inc-shift-chk-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #334155;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.inc-shift-chk-item:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+}
+
+.inc-shift-chk-item.active {
+  background: #eff6ff;
+  border-color: #3b82f6;
+  color: #1d4ed8;
+  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.2);
+}
+
+.inc-shift-chk-item.active.is-peak {
+  background: #fefce8;
+  border-color: #eab308;
+  color: #a16207;
+}
+
+.inc-shift-chk-item input[type="checkbox"] {
+  cursor: pointer;
+  accent-color: #2563eb;
+}
+
+.inc-shift-chk-item.is-peak input[type="checkbox"] {
+  accent-color: #eab308;
+}
+
 /* Cache Status Pill in Top Bar */
 .cache-status-pill {
   display: inline-flex;
@@ -1816,7 +2070,7 @@ body.map-only-mode .btn-exit-map-only {
 
 .shift-hint-badge {
   position: absolute;
-  bottom: 20px;
+  bottom: 46px;
   left: 50%;
   transform: translateX(-50%);
   background: rgba(15, 23, 42, 0.88);
@@ -1836,6 +2090,431 @@ body.map-only-mode .btn-exit-map-only {
   border-radius: 3px;
   color: #fff;
   font-weight: 600;
+}
+
+/* =========================================================================
+   Bottom Slicer Drawer (Power BI Style Shifts & Days)
+   ========================================================================= */
+.bottom-slicer-drawer {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 950;
+  background: rgba(15, 23, 42, 0.96);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.slicer-drawer-handle {
+  height: 38px;
+  min-height: 38px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  user-select: none;
+  border-bottom: 1px solid transparent;
+  transition: background 0.15s ease;
+}
+
+.slicer-drawer-handle:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.bottom-slicer-drawer.open .slicer-drawer-handle {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.slicer-handle-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.slicer-handle-chevron {
+  color: #38bdf8;
+  display: flex;
+  align-items: center;
+  transition: transform 0.25s ease;
+}
+
+.bottom-slicer-drawer.open .slicer-handle-chevron {
+  transform: rotate(180deg);
+}
+
+.slicer-handle-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #f8fafc;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+}
+
+.slicer-summary-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.slicer-summary-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 12px;
+  white-space: nowrap;
+}
+
+.slicer-summary-pill.shift-pill {
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #fcd34d;
+}
+
+.slicer-summary-pill.day-pill {
+  background: rgba(56, 189, 248, 0.18);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: #7dd3fc;
+}
+
+.slicer-handle-center {
+  display: flex;
+  align-items: center;
+}
+
+.slicer-powerbi-hint {
+  font-size: 11px;
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+.slicer-powerbi-hint kbd {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 1px 5px;
+  border-radius: 3px;
+  color: #f1f5f9;
+  font-size: 10px;
+  font-family: inherit;
+  font-weight: 700;
+}
+
+.slicer-handle-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.slicer-cache-badge {
+  font-size: 10px;
+  font-weight: 700;
+  color: #34d399;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  padding: 2px 7px;
+  border-radius: 10px;
+}
+
+.slicer-toggle-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #94a3b8;
+}
+
+.slicer-drawer-content {
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
+  opacity: 0;
+}
+
+.bottom-slicer-drawer.open .slicer-drawer-content {
+  max-height: 290px;
+  opacity: 1;
+}
+
+.slicer-sections-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  padding: 12px 16px 14px;
+  max-height: 290px;
+  overflow-y: auto;
+}
+
+@media (max-width: 1200px) {
+  .slicer-sections-grid {
+    grid-template-columns: 1fr;
+    max-height: 380px;
+  }
+  .bottom-slicer-drawer.open .slicer-drawer-content {
+    max-height: 380px;
+  }
+}
+
+.slicer-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.slicer-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.slicer-section-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.slicer-section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #f8fafc;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.slicer-section-sub {
+  font-size: 10px;
+  color: #94a3b8;
+}
+
+.slicer-section-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.btn-slicer-action {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #cbd5e1;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.btn-slicer-action:hover {
+  background: rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.btn-slicer-action.preset-peaks {
+  background: rgba(245, 158, 11, 0.15);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #fcd34d;
+}
+
+/* Slicer Shift Cards Row */
+.slicer-cards-row {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+@media (max-width: 900px) {
+  .slicer-cards-row {
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  }
+}
+
+.slicer-card {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1.5px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+}
+
+.slicer-card:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.25);
+  transform: translateY(-1px);
+}
+
+.slicer-card.active {
+  background: rgba(37, 99, 235, 0.2);
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.4), 0 2px 8px rgba(37, 99, 235, 0.3);
+}
+
+.slicer-card.active.is-peak {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.4), 0 2px 8px rgba(245, 158, 11, 0.3);
+}
+
+.slicer-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.slicer-card-num {
+  font-size: 11px;
+  font-weight: 800;
+  color: #f1f5f9;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.slicer-card-dur {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #94a3b8;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.slicer-card-name {
+  font-size: 10px;
+  font-weight: 600;
+  color: #cbd5e1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.slicer-card-time {
+  font-size: 10px;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-weight: 700;
+  color: #93c5fd;
+}
+
+.slicer-card.is-peak .slicer-card-time {
+  color: #fcd34d;
+}
+
+.peak-badge {
+  font-size: 9px;
+  font-weight: 800;
+  color: #f59e0b;
+}
+
+.slicer-card-indicator {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  color: transparent;
+  transition: all 0.15s ease;
+}
+
+.slicer-card.active .slicer-card-indicator {
+  background: #3b82f6;
+  color: #ffffff;
+}
+
+.slicer-card.active.is-peak .slicer-card-indicator {
+  background: #f59e0b;
+  color: #0f172a;
+  font-weight: 900;
+}
+
+/* Slicer Days Horizontal Scroll Row */
+.slicer-days-scroll-row {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+.slicer-day-card {
+  flex: 0 0 115px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1.5px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+}
+
+.slicer-day-card:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.25);
+  transform: translateY(-1px);
+}
+
+.slicer-day-card.active {
+  background: rgba(14, 165, 233, 0.2);
+  border-color: #0284c7;
+  box-shadow: 0 0 0 1px rgba(14, 165, 233, 0.4), 0 2px 8px rgba(14, 165, 233, 0.3);
+}
+
+.slicer-day-date {
+  font-size: 11px;
+  font-weight: 800;
+  color: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.slicer-day-dow {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #94a3b8;
+  text-transform: uppercase;
+}
+
+.slicer-day-orders {
+  font-size: 10px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.slicer-day-ha {
+  font-size: 10px;
+  font-weight: 700;
 }
 
 /* Loading Circle Overlay Spinner */
