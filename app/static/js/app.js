@@ -6107,7 +6107,7 @@ async function runIncentivePlanEvaluation(isRefresh = false) {
         hexagons_csv: hexCsv,
         experiment_bikers_csv: expCsv,
         all_bikers_csv: allCsv || null,
-        shift: document.getElementById('incShiftSelect')?.value || 'all',
+        shift: 'all',
         layer: 'source', // Always evaluate rides originating with pickup source in target hexagons
         customer_id: 2,
         status: 'DELIVERED',

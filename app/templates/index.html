@@ -1336,53 +1336,6 @@
                 </div>
               </div>
 
-              <label class="inc-label" style="margin-top:14px">
-                <span>Pricing Shifts (Tehran Time)</span>
-                <span style="font-size:10px;color:#64748b;font-weight:400">Select one or multiple</span>
-              </label>
-              <div class="inc-shift-picker-widget">
-                <div class="inc-shifts-checkbox-group" id="incShiftsGroup">
-                  <label class="inc-shift-chk-item active" data-shift="shift_1">
-                    <input type="checkbox" class="inc-shift-chk" value="shift_1" checked>
-                    <span>Shift 1 (00-09)</span>
-                  </label>
-                  <label class="inc-shift-chk-item active" data-shift="shift_2">
-                    <input type="checkbox" class="inc-shift-chk" value="shift_2" checked>
-                    <span>Shift 2 (09-12)</span>
-                  </label>
-                  <label class="inc-shift-chk-item active is-peak" data-shift="shift_3">
-                    <input type="checkbox" class="inc-shift-chk" value="shift_3" checked>
-                    <span>Shift 3 (12-15) 🔥</span>
-                  </label>
-                  <label class="inc-shift-chk-item active" data-shift="shift_4">
-                    <input type="checkbox" class="inc-shift-chk" value="shift_4" checked>
-                    <span>Shift 4 (15-17)</span>
-                  </label>
-                  <label class="inc-shift-chk-item active" data-shift="shift_5">
-                    <input type="checkbox" class="inc-shift-chk" value="shift_5" checked>
-                    <span>Shift 5 (17-19)</span>
-                  </label>
-                  <label class="inc-shift-chk-item active is-peak" data-shift="shift_6">
-                    <input type="checkbox" class="inc-shift-chk" value="shift_6" checked>
-                    <span>Shift 6 (19-22) 🔥</span>
-                  </label>
-                  <label class="inc-shift-chk-item active" data-shift="shift_7">
-                    <input type="checkbox" class="inc-shift-chk" value="shift_7" checked>
-                    <span>Shift 7 (22-24)</span>
-                  </label>
-                </div>
-                <select id="incShiftSelect" class="inc-input" style="display:none" title="Filter evaluation orders by Tehran pricing shift">
-                  <option value="all" selected>All Day (24 Hours: 00:00 - 23:59)</option>
-                  <option value="shift_1">Shift 1 (00:00 - 08:59) - Night / Early Morning</option>
-                  <option value="shift_2">Shift 2 (09:00 - 11:59) - Morning</option>
-                  <option value="shift_3">Shift 3 (12:00 - 14:59) - Lunch Peak</option>
-                  <option value="shift_4">Shift 4 (15:00 - 16:59) - Afternoon</option>
-                  <option value="shift_5">Shift 5 (17:00 - 18:59) - Evening</option>
-                  <option value="shift_6">Shift 6 (19:00 - 21:59) - Dinner Peak</option>
-                  <option value="shift_7">Shift 7 (22:00 - 23:59) - Late Night</option>
-                </select>
-              </div>
-
               <label class="inc-label" for="incPlanCity" style="margin-top:14px">
                 <span>City &amp; Standard Filters</span>
               </label>
@@ -1491,10 +1444,6 @@
             <span style="color:#cbd5e1;">|</span>
             <span style="font-size:12px;color:#334155;">
               <strong>Calendar Date:</strong> <span id="incBannerDate" style="font-weight:600;color:#0f172a;">--</span> <span style="color:#64748b;font-size:11px;">(Strictly single day, not rolling 24h)</span>
-            </span>
-            <span style="color:#cbd5e1;">|</span>
-            <span style="font-size:12px;color:#334155;">
-              <strong>Shift:</strong> <span id="incBannerShift" style="font-weight:700;color:#2563eb;">All Day</span>
             </span>
             <span style="color:#cbd5e1;">|</span>
             <span style="font-size:12px;color:#334155;">

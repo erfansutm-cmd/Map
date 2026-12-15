@@ -1007,57 +1007,6 @@ html, body {
   gap: 6px;
 }
 
-/* Incentive Plan Shifts Checkboxes */
-.inc-shifts-checkbox-group {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-  gap: 6px;
-  margin-top: 4px;
-}
-
-.inc-shift-chk-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: #f8fafc;
-  border: 1px solid #cbd5e1;
-  padding: 5px 8px;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 600;
-  color: #334155;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  user-select: none;
-}
-
-.inc-shift-chk-item:hover {
-  background: #f1f5f9;
-  border-color: #94a3b8;
-}
-
-.inc-shift-chk-item.active {
-  background: #eff6ff;
-  border-color: #3b82f6;
-  color: #1d4ed8;
-  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.2);
-}
-
-.inc-shift-chk-item.active.is-peak {
-  background: #fefce8;
-  border-color: #eab308;
-  color: #a16207;
-}
-
-.inc-shift-chk-item input[type="checkbox"] {
-  cursor: pointer;
-  accent-color: #2563eb;
-}
-
-.inc-shift-chk-item.is-peak input[type="checkbox"] {
-  accent-color: #eab308;
-}
-
 /* Cache Status Pill in Top Bar */
 .cache-status-pill {
   display: inline-flex;
