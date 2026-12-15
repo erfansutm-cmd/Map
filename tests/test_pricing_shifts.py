@@ -202,6 +202,12 @@ class TestPricingShifts(unittest.TestCase):
         self.assertIn(".slicer-drawer-handle", css)
         self.assertIn(".slicer-card", css)
         self.assertIn(".slicer-day-card", css)
+        # Verify uniform sizing for shift cards
+        self.assertIn("flex: 0 0 136px;", css)
+        self.assertIn("height: 86px;", css)
+        # Verify custom sleek scrollbar
+        self.assertIn(".slicer-cards-row::-webkit-scrollbar", css)
+        self.assertIn(".slicer-days-scroll-row::-webkit-scrollbar", css)
 
         with open("app/static/js/app.js", "r", encoding="utf-8") as f:
             js = f.read()

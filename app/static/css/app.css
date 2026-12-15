@@ -2247,7 +2247,7 @@ body.map-only-mode .btn-exit-map-only {
 }
 
 .bottom-slicer-drawer.open .slicer-drawer-content {
-  max-height: 290px;
+  max-height: 310px;
   opacity: 1;
 }
 
@@ -2256,28 +2256,67 @@ body.map-only-mode .btn-exit-map-only {
   grid-template-columns: 1fr 1fr;
   gap: 14px;
   padding: 12px 16px 14px;
-  max-height: 290px;
+  max-height: 310px;
   overflow-y: auto;
 }
 
 @media (max-width: 1200px) {
   .slicer-sections-grid {
     grid-template-columns: 1fr;
-    max-height: 380px;
+    max-height: 400px;
   }
   .bottom-slicer-drawer.open .slicer-drawer-content {
-    max-height: 380px;
+    max-height: 400px;
   }
+}
+
+/* Custom Sleek Scrollbar for Slicer Panels and Horizontal Rows */
+.slicer-cards-row,
+.slicer-days-scroll-row,
+.slicer-sections-grid {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(56, 189, 248, 0.45) rgba(15, 23, 42, 0.5);
+}
+
+.slicer-cards-row::-webkit-scrollbar,
+.slicer-days-scroll-row::-webkit-scrollbar,
+.slicer-sections-grid::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+
+.slicer-cards-row::-webkit-scrollbar-track,
+.slicer-days-scroll-row::-webkit-scrollbar-track,
+.slicer-sections-grid::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.6);
+  border-radius: 999px;
+  margin: 0 4px;
+}
+
+.slicer-cards-row::-webkit-scrollbar-thumb,
+.slicer-days-scroll-row::-webkit-scrollbar-thumb,
+.slicer-sections-grid::-webkit-scrollbar-thumb {
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.5), rgba(99, 102, 241, 0.5));
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: all 0.2s ease;
+}
+
+.slicer-cards-row::-webkit-scrollbar-thumb:hover,
+.slicer-days-scroll-row::-webkit-scrollbar-thumb:hover,
+.slicer-sections-grid::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(90deg, #38bdf8, #818cf8);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
 }
 
 .slicer-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  background: rgba(255, 255, 255, 0.03);
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.025);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 10px;
-  padding: 10px 12px;
+  padding: 12px 14px;
 }
 
 .slicer-section-header {
@@ -2286,120 +2325,215 @@ body.map-only-mode .btn-exit-map-only {
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+  margin-bottom: 2px;
 }
 
 .slicer-section-title-wrap {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .slicer-section-title {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 800;
   color: #f8fafc;
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.4px;
 }
 
 .slicer-section-sub {
   font-size: 10px;
   color: #94a3b8;
+  font-weight: 500;
 }
 
 .slicer-section-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
 .btn-slicer-action {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #cbd5e1;
-  padding: 2px 7px;
-  border-radius: 4px;
-  font-size: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #e2e8f0;
+  padding: 3.5px 9px;
+  border-radius: 6px;
+  font-size: 10.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
 }
 
 .btn-slicer-action:hover {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.16);
   color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.25);
+  border-color: rgba(255, 255, 255, 0.3);
+  transform: translateY(-1px);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+}
+
+.btn-slicer-action:active {
+  transform: translateY(0);
+}
+
+.btn-slicer-action#btnShiftSelectAll,
+.btn-slicer-action#btnDaySelectAll {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #38bdf8;
+}
+
+.btn-slicer-action#btnShiftSelectAll:hover,
+.btn-slicer-action#btnDaySelectAll:hover {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: #38bdf8;
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
+}
+
+.btn-slicer-action#btnShiftDeselectAll,
+.btn-slicer-action#btnDayDeselectAll {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #94a3b8;
+}
+
+.btn-slicer-action#btnShiftDeselectAll:hover,
+.btn-slicer-action#btnDayDeselectAll:hover {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #fca5a5;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.25);
 }
 
 .btn-slicer-action.preset-peaks {
-  background: rgba(245, 158, 11, 0.15);
+  background: rgba(245, 158, 11, 0.14);
   border-color: rgba(245, 158, 11, 0.35);
   color: #fcd34d;
 }
 
-/* Slicer Shift Cards Row */
-.slicer-cards-row {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 6px;
+.btn-slicer-action.preset-peaks:hover {
+  background: rgba(245, 158, 11, 0.25);
+  border-color: #f59e0b;
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.35);
 }
 
-@media (max-width: 900px) {
-  .slicer-cards-row {
-    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-  }
+.btn-slicer-action#btnShiftPresetDaytime {
+  background: rgba(56, 189, 248, 0.08);
+  border-color: rgba(56, 189, 248, 0.25);
+  color: #7dd3fc;
+}
+
+.btn-slicer-action#btnShiftPresetDaytime:hover {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+
+.btn-slicer-action#btnShiftPresetNight {
+  background: rgba(129, 140, 248, 0.1);
+  border-color: rgba(129, 140, 248, 0.25);
+  color: #c7d2fe;
+}
+
+.btn-slicer-action#btnShiftPresetNight:hover {
+  background: rgba(129, 140, 248, 0.22);
+  border-color: #818cf8;
+  color: #ffffff;
+}
+
+.btn-slicer-action#btnDayPresetWeekdays,
+.btn-slicer-action#btnDayPresetWeekends {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.15);
+  color: #cbd5e1;
+}
+
+.btn-slicer-action#btnDayPresetWeekdays:hover,
+.btn-slicer-action#btnDayPresetWeekends:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+}
+
+/* Slicer Shift Cards Row - Equal sized, uniform cards with horizontal scroller */
+.slicer-cards-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 2px 8px;
 }
 
 .slicer-card {
+  flex: 0 0 136px;
+  width: 136px;
+  min-width: 136px;
+  max-width: 136px;
+  height: 86px;
+  min-height: 86px;
+  max-height: 86px;
+  box-sizing: border-box;
   background: rgba(255, 255, 255, 0.04);
   border: 1.5px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
-  padding: 6px 8px;
+  border-radius: 9px;
+  padding: 8px 10px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  justify-content: space-between;
   cursor: pointer;
   user-select: none;
   transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
   position: relative;
+  overflow: hidden;
 }
 
 .slicer-card:hover {
   background: rgba(255, 255, 255, 0.09);
-  border-color: rgba(255, 255, 255, 0.25);
-  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.28);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
 }
 
 .slicer-card.active {
-  background: rgba(37, 99, 235, 0.2);
+  background: rgba(37, 99, 235, 0.22);
   border-color: #3b82f6;
-  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.4), 0 2px 8px rgba(37, 99, 235, 0.3);
+  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.5), 0 4px 14px rgba(37, 99, 235, 0.35);
 }
 
 .slicer-card.active.is-peak {
-  background: rgba(245, 158, 11, 0.2);
+  background: rgba(245, 158, 11, 0.22);
   border-color: #f59e0b;
-  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.4), 0 2px 8px rgba(245, 158, 11, 0.3);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.5), 0 4px 14px rgba(245, 158, 11, 0.35);
 }
 
 .slicer-card-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  padding-right: 20px;
 }
 
 .slicer-card-num {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 800;
   color: #f1f5f9;
   display: flex;
   align-items: center;
   gap: 3px;
+  white-space: nowrap;
 }
 
 .slicer-card-dur {
@@ -2407,24 +2541,35 @@ body.map-only-mode .btn-exit-map-only {
   font-weight: 700;
   color: #94a3b8;
   background: rgba(255, 255, 255, 0.08);
-  padding: 1px 4px;
-  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 1.5px 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.slicer-card-dur.is-peak {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.4);
+  font-weight: 800;
 }
 
 .slicer-card-name {
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 600;
   color: #cbd5e1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 1.2;
 }
 
 .slicer-card-time {
   font-size: 10px;
-  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-weight: 700;
   color: #93c5fd;
+  line-height: 1.2;
 }
 
 .slicer-card.is-peak .slicer-card-time {
@@ -2439,75 +2584,90 @@ body.map-only-mode .btn-exit-map-only {
 
 .slicer-card-indicator {
   position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 14px;
-  height: 14px;
+  top: 7px;
+  right: 7px;
+  width: 15px;
+  height: 15px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 9px;
   color: transparent;
   transition: all 0.15s ease;
+  pointer-events: none;
 }
 
 .slicer-card.active .slicer-card-indicator {
   background: #3b82f6;
+  border-color: #60a5fa;
   color: #ffffff;
+  box-shadow: 0 0 8px rgba(59, 130, 246, 0.6);
 }
 
 .slicer-card.active.is-peak .slicer-card-indicator {
   background: #f59e0b;
+  border-color: #fbbf24;
   color: #0f172a;
   font-weight: 900;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.6);
 }
 
-/* Slicer Days Horizontal Scroll Row */
+/* Slicer Days Horizontal Scroll Row - Uniform cards matching shift cards */
 .slicer-days-scroll-row {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   overflow-x: auto;
-  padding: 2px 2px 6px;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+  overflow-y: hidden;
+  padding: 4px 2px 8px;
 }
 
 .slicer-day-card {
-  flex: 0 0 115px;
+  flex: 0 0 126px;
+  width: 126px;
+  min-width: 126px;
+  max-width: 126px;
+  height: 86px;
+  min-height: 86px;
+  max-height: 86px;
+  box-sizing: border-box;
   background: rgba(255, 255, 255, 0.04);
   border: 1.5px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
-  padding: 6px 8px;
+  border-radius: 9px;
+  padding: 8px 10px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  justify-content: space-between;
   cursor: pointer;
   user-select: none;
   transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
   position: relative;
+  overflow: hidden;
 }
 
 .slicer-day-card:hover {
   background: rgba(255, 255, 255, 0.09);
-  border-color: rgba(255, 255, 255, 0.25);
-  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.28);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
 }
 
 .slicer-day-card.active {
-  background: rgba(14, 165, 233, 0.2);
+  background: rgba(14, 165, 233, 0.22);
   border-color: #0284c7;
-  box-shadow: 0 0 0 1px rgba(14, 165, 233, 0.4), 0 2px 8px rgba(14, 165, 233, 0.3);
+  box-shadow: 0 0 0 1px rgba(14, 165, 233, 0.5), 0 4px 14px rgba(14, 165, 233, 0.35);
 }
 
 .slicer-day-date {
-  font-size: 11px;
-  font-weight: 800;
-  color: #f8fafc;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  padding-right: 20px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #f8fafc;
 }
 
 .slicer-day-dow {
@@ -2515,17 +2675,50 @@ body.map-only-mode .btn-exit-map-only {
   font-weight: 700;
   color: #94a3b8;
   text-transform: uppercase;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 1.5px 5px;
+  border-radius: 4px;
 }
 
 .slicer-day-orders {
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 600;
   color: #cbd5e1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.2;
 }
 
 .slicer-day-ha {
   font-size: 10px;
   font-weight: 700;
+  line-height: 1.2;
+}
+
+.slicer-day-card .slicer-card-indicator {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  color: transparent;
+  transition: all 0.15s ease;
+  pointer-events: none;
+}
+
+.slicer-day-card.active .slicer-card-indicator {
+  background: #0284c7;
+  border-color: #38bdf8;
+  color: #ffffff;
+  box-shadow: 0 0 8px rgba(14, 165, 233, 0.6);
 }
 
 /* Loading Circle Overlay Spinner */

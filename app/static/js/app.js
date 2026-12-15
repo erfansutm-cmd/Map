@@ -2886,6 +2886,19 @@ function setupBottomSlicerDrawer() {
     syncDayPillsActiveClasses();
     triggerFastSlicerUpdate();
   });
+
+  // Enable smooth horizontal scrolling with mouse wheel on both slicer rows
+  const shiftsRow = document.getElementById('slicerShiftsRow');
+  const daysRow = document.getElementById('slicerDaysRow');
+  [shiftsRow, daysRow].forEach(row => {
+    if (!row) return;
+    row.addEventListener('wheel', (e) => {
+      if (e.deltaY !== 0 && !e.shiftKey) {
+        row.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    }, { passive: false });
+  });
 }
 
 // Helpers for Citywide HA Share Calculation & Color Interpolation
