@@ -192,11 +192,19 @@ document.addEventListener('DOMContentLoaded', () => {
 function initMap() {
   map = L.map('map', {
     zoomControl: false,
+    attributionControl: false,
     preferCanvas: true,
     doubleClickZoom: false
   }).setView([32.6546, 51.6680], 12);
 
-  L.control.zoom({ position: 'bottomleft' }).addTo(map);
+  // Attribution placed at bottom-left as requested
+  L.control.attribution({
+    position: 'bottomleft',
+    prefix: '<a href="https://leafletjs.com" target="_blank" rel="noopener noreferrer">Leaflet</a>'
+  }).addTo(map);
+
+  // Zoom control (+ / -) placed at bottom-right as requested
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
 
   tileLayer = createTileLayer(state.activeBasemap).addTo(map);
 
@@ -2774,6 +2782,17 @@ function setupBottomSlicerDrawer() {
       toggleLabel.textContent = isOpen ? 'Tap to Collapse' : 'Tap to Expand';
     }
   });
+
+  // Explicit Collapse / Close button inside handle
+  const btnCollapse = document.getElementById('btnCollapseSlicer');
+  if (btnCollapse) {
+    btnCollapse.addEventListener('click', (e) => {
+      e.stopPropagation();
+      drawer.classList.remove('open');
+      const toggleLabel = document.getElementById('slicerToggleText');
+      if (toggleLabel) toggleLabel.textContent = 'Tap to Expand';
+    });
+  }
 
   // Shift action buttons
   document.getElementById('btnShiftSelectAll')?.addEventListener('click', (e) => {

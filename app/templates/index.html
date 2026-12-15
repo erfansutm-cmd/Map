@@ -1037,11 +1037,6 @@
         </div>
       </div>
 
-      <!-- Bottom Shift Hint -->
-      <div class="shift-hint-badge">
-        <kbd>Shift + Click</kbd> Select multiple hexagons to merge and view combined analytics
-      </div>
-
       <!-- Expandable Power BI Style Bottom Slicer Panel (Shifts & Days) -->
       <div id="bottomSlicerDrawer" class="bottom-slicer-drawer">
         <!-- Tap-to-expand / collapse handle strip -->
@@ -1068,6 +1063,7 @@
           <div class="slicer-handle-right">
             <span id="slicerCacheBadge" class="slicer-cache-badge">⚡ Cache Ready</span>
             <span id="slicerToggleText" class="slicer-toggle-label">Tap to Expand</span>
+            <button type="button" id="btnCollapseSlicer" class="slicer-btn-collapse" title="Collapse panel">&times;</button>
           </div>
         </div>
 
@@ -1225,6 +1221,11 @@
 
           </div>
         </div>
+      </div>
+
+      <!-- Bottom Shift Hint -->
+      <div class="shift-hint-badge">
+        <kbd>Shift + Click</kbd> Select multiple hexagons to merge and view combined analytics
       </div>
 
       <!-- Loading Indicator Spinner -->

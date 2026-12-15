@@ -2070,7 +2070,7 @@ body.map-only-mode .btn-exit-map-only {
 
 .shift-hint-badge {
   position: absolute;
-  bottom: 46px;
+  bottom: 56px;
   left: 50%;
   transform: translateX(-50%);
   background: rgba(15, 23, 42, 0.88);
@@ -2082,6 +2082,13 @@ body.map-only-mode .btn-exit-map-only {
   pointer-events: none;
   backdrop-filter: blur(6px);
   border: 1px solid rgba(255, 255, 255, 0.15);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.bottom-slicer-drawer.open + .shift-hint-badge {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(12px);
 }
 
 .shift-hint-badge kbd {
@@ -2094,27 +2101,56 @@ body.map-only-mode .btn-exit-map-only {
 
 /* =========================================================================
    Bottom Slicer Drawer (Power BI Style Shifts & Days)
+   Floating centered dock positioned harmoniously between:
+   - Bottom-Left: Leaflet Attribution
+   - Bottom-Right: Leaflet Zoom Controls
    ========================================================================= */
 .bottom-slicer-drawer {
   position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(880px, calc(100% - 320px));
+  min-width: 480px;
   z-index: 950;
-  background: rgba(15, 23, 42, 0.96);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-top: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.65);
+  background: rgba(15, 23, 42, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.05);
   display: flex;
   flex-direction: column;
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: width 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+              max-height 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+              border-radius 0.2s ease,
+              box-shadow 0.2s ease;
+  overflow: hidden;
+}
+
+.bottom-slicer-drawer.open {
+  width: min(1120px, calc(100% - 100px));
+  border-radius: 14px;
+  border-color: rgba(56, 189, 248, 0.35);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(56, 189, 248, 0.2);
+}
+
+@media (max-width: 900px) {
+  .bottom-slicer-drawer {
+    width: calc(100% - 24px);
+    min-width: unset;
+    bottom: 6px;
+    border-radius: 10px;
+  }
+  .bottom-slicer-drawer.open {
+    width: calc(100% - 24px);
+  }
 }
 
 .slicer-drawer-handle {
   height: 38px;
   min-height: 38px;
-  padding: 0 16px;
+  padding: 0 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2209,7 +2245,7 @@ body.map-only-mode .btn-exit-map-only {
 .slicer-handle-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .slicer-cache-badge {
@@ -2226,6 +2262,32 @@ body.map-only-mode .btn-exit-map-only {
   font-size: 11px;
   font-weight: 600;
   color: #94a3b8;
+}
+
+.slicer-btn-collapse {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #cbd5e1;
+  border-radius: 4px;
+  font-size: 15px;
+  cursor: pointer;
+  line-height: 1;
+  transition: all 0.15s ease;
+}
+
+.slicer-btn-collapse:hover {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #fca5a5;
+}
+
+.bottom-slicer-drawer.open .slicer-btn-collapse {
+  display: flex;
 }
 
 .slicer-drawer-content {
@@ -4305,19 +4367,77 @@ body.map-only-mode .btn-exit-map-only {
   background: inherit;
 }
 
-/* Leaflet Attribution Styling & Placement */
+/* Leaflet Attribution: Bottom-Left placement with dark frosted glass styling */
+.leaflet-bottom.leaflet-left {
+  bottom: 10px !important;
+  left: 12px !important;
+  z-index: 850 !important;
+}
+
 .leaflet-container .leaflet-control-attribution {
-  background: rgba(255, 255, 255, 0.85) !important;
-  backdrop-filter: blur(4px);
-  border-radius: 4px 0 0 0;
-  padding: 1px 6px;
-  font-size: 10px;
-  color: #64748b;
+  background: rgba(15, 23, 42, 0.85) !important;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 6px !important;
+  padding: 3px 8px !important;
+  font-size: 10px !important;
+  color: #94a3b8 !important;
   margin: 0 !important;
   line-height: 1.4;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
 }
+
 .leaflet-container .leaflet-control-attribution a {
-  color: #475569;
+  color: #38bdf8 !important;
+  text-decoration: none;
+}
+
+.leaflet-container .leaflet-control-attribution a:hover {
+  text-decoration: underline;
+}
+
+/* Leaflet Zoom Control: Bottom-Right placement with sleek dark buttons */
+.leaflet-bottom.leaflet-right {
+  bottom: 10px !important;
+  right: 12px !important;
+  z-index: 850 !important;
+}
+
+.leaflet-touch .leaflet-control-zoom,
+.leaflet-control-zoom {
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  border-radius: 8px !important;
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5) !important;
+  background: rgba(15, 23, 42, 0.9) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  margin: 0 !important;
+}
+
+.leaflet-control-zoom a {
+  background: rgba(15, 23, 42, 0.92) !important;
+  color: #f8fafc !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
+  transition: all 0.15s ease;
+  width: 32px !important;
+  height: 32px !important;
+  line-height: 32px !important;
+  font-size: 16px !important;
+  font-weight: 700 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.leaflet-control-zoom a:last-child {
+  border-bottom: none !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background: #1e293b !important;
+  color: #38bdf8 !important;
 }
 
 /* Small Screen and Low Viewport Height Adjustments */
