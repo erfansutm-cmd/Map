@@ -141,6 +141,14 @@ class TestCachingPerformance(unittest.TestCase):
         self.assertIn("stroke: #000000 !important;", css)
         self.assertIn("drop-shadow", css)
 
+    def test_map_only_mode_keeps_citywide_kpis(self):
+        """Verify citywide KPI bar remains visible when hiding controls in Map Only mode."""
+        with open("app/static/css/app.css", "r", encoding="utf-8") as f:
+            css = f.read()
+        self.assertIn("body.map-only-mode .citywide-kpi-bar", css)
+        self.assertIn("opacity: 1 !important;", css)
+        self.assertIn("visibility: visible !important;", css)
+
 
 if __name__ == "__main__":
     unittest.main()

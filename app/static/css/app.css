@@ -1521,13 +1521,24 @@ html, body {
 
 /* Clean Map Only Mode Styles */
 body.map-only-mode .map-controls-panel,
-body.map-only-mode .citywide-kpi-bar,
 body.map-only-mode #mapLegend {
   opacity: 0 !important;
   pointer-events: none !important;
   transform: translateY(-8px) scale(0.98) !important;
   transition: opacity 0.22s ease, transform 0.22s ease !important;
   visibility: hidden !important;
+}
+
+/* In Map Only mode (when controls are hidden), keep the top Citywide KPI bar visible */
+body.map-only-mode .citywide-kpi-bar {
+  opacity: 1 !important;
+  pointer-events: none !important;
+  visibility: visible !important;
+  transform: translateX(-50%) !important;
+}
+
+body.map-only-mode .citywide-kpi-bar .kpi-card {
+  pointer-events: auto !important;
 }
 
 /* In Map Only mode, selection controls (merged panel and inspector) remain visible when active */
@@ -1550,7 +1561,7 @@ body.map-only-mode #inspectorPanel.active {
 .btn-exit-map-only {
   position: absolute;
   top: 14px;
-  left: 56px; /* next to leaflet zoom controls */
+  left: 14px;
   z-index: 1200;
   background: rgba(15, 23, 42, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.22);
