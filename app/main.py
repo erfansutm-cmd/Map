@@ -172,9 +172,9 @@ def generate_fallback_orders(
                 max_created_at = str(m).strip()
 
         if max_created_at:
-            data_source = f"Dataset Engine (Uncached fresh generation | latest: {max_created_at})"
+            data_source = f"Simulated Fallback (Latest: {max_created_at})"
         else:
-            data_source = f"Dataset Engine (Uncached fresh generation for {len(all_dates)} days)"
+            data_source = f"Simulated Fallback ({len(all_dates)} days • DB unreachable)"
 
         daily = compute_daily_breakdown(full_df, all_dates, threshold)
         if selected_dates and len(selected_dates) < len(all_dates):
@@ -295,13 +295,13 @@ def generate_fallback_orders(
 
     cached_count = len(all_dates) - len(missing_dates)
     if force_refresh:
-        data_source = f"Dataset Engine (Refreshed {len(all_dates)} days)"
+        data_source = f"Simulated Fallback (Refreshed {len(all_dates)} days)"
     elif len(missing_dates) == 0:
-        data_source = f"In-Memory Cache ({cached_count} days served in 0ms)"
+        data_source = f"Simulated Fallback ({cached_count} days cached in 0ms)"
     elif cached_count > 0:
-        data_source = f"Incremental Cache ({cached_count} cached, {len(missing_dates)} fetched)"
+        data_source = f"Simulated Fallback ({cached_count} cached, {len(missing_dates)} generated)"
     else:
-        data_source = f"Dataset Engine ({len(all_dates)} days generated & cached)"
+        data_source = f"Simulated Fallback ({len(all_dates)} days generated • DB unreachable)"
 
     daily = compute_daily_breakdown(full_df, all_dates, threshold)
     if selected_dates and len(selected_dates) < len(all_dates):
@@ -396,7 +396,12 @@ def get_city_data(
             for d in all_req_dates
         )
 
+        is_fallback = False
+        db_error_msg = None
+
         if cached_in_fallback:
+            is_fallback = True
+            db_error_msg = "ClickHouse connection offline / masked credentials. Serving cached simulated dataset."
             df, data_source, daily_breakdown, all_dates = generate_fallback_orders(
                 city=city,
                 start_date=start_date,
@@ -417,7 +422,9 @@ def get_city_data(
                     selected_dates=selected_dates,
                     force_refresh=force_refresh,
                 )
-            except RuntimeError:
+            except RuntimeError as e:
+                is_fallback = True
+                db_error_msg = str(e)
                 df, data_source, daily_breakdown, all_dates = generate_fallback_orders(
                     city=city,
                     start_date=start_date,
@@ -447,6 +454,8 @@ def get_city_data(
         city_meta = get_city_info(city)
         analysis["city"] = city_meta
         analysis["data_source"] = data_source
+        analysis["is_fallback"] = is_fallback
+        analysis["db_error"] = db_error_msg
         analysis["cache_info"] = {
             "source_label": data_source,
             "is_cached": "Cached" in data_source or "0ms" in data_source,

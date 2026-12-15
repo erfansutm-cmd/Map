@@ -157,6 +157,25 @@ class TestCachingPerformance(unittest.TestCase):
         self.assertNotIn("legendTitle", html)
         self.assertNotIn("Orders exceeding 30 min contractual accept", html)
 
+    def test_db_status_banner_and_fallback_flag(self):
+        """Verify hexmap contains DB connection status banner and backend flags fallback mode."""
+        with open("app/templates/index.html", "r", encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn('id="hexmapDbStatusBanner"', html)
+        self.assertIn('id="btnDismissDbBanner"', html)
+
+        with open("app/static/css/app.css", "r", encoding="utf-8") as f:
+            css = f.read()
+        self.assertIn(".hexmap-db-status-banner", css)
+        self.assertIn(".cache-status-pill.simulated", css)
+
+        res = self.client.get("/api/data?city=isfahan&start_date=2026-11-05&end_date=2026-11-05&force_refresh=true")
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data.get("is_fallback"))
+        self.assertIsNotNone(data.get("db_error"))
+        self.assertIn("Simulated Fallback", data.get("data_source"))
+
 
 if __name__ == "__main__":
     unittest.main()

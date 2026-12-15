@@ -1029,6 +1029,28 @@ html, body {
   background: #10b981;
 }
 
+.cache-status-pill.simulated {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.4);
+  color: #fbbf24;
+}
+
+.cache-status-pill.simulated .cache-dot {
+  background: #f59e0b;
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.6);
+}
+
+.cache-status-pill.live {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #34d399;
+}
+
+.cache-status-pill.live .cache-dot {
+  background: #10b981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.6);
+}
+
 .cache-status-pill.fetching {
   background: rgba(245, 158, 11, 0.15);
   border-color: rgba(245, 158, 11, 0.35);
@@ -1036,6 +1058,79 @@ html, body {
 }
 .cache-status-pill.fetching .cache-dot {
   background: #f59e0b;
+}
+
+/* HexMap DB Status Alert Banner */
+.hexmap-db-status-banner {
+  position: absolute;
+  top: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1050;
+  width: min(840px, calc(100% - 40px));
+  background: rgba(24, 24, 27, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 16px rgba(245, 158, 11, 0.15);
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hexmap-db-status-banner .db-status-icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.hexmap-db-status-banner .db-status-info {
+  flex: 1;
+}
+
+.hexmap-db-status-banner .db-status-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #fbbf24;
+  margin-bottom: 2px;
+}
+
+.hexmap-db-status-banner .db-status-detail {
+  font-size: 11px;
+  color: #cbd5e1;
+  line-height: 1.35;
+}
+
+.hexmap-db-status-banner .db-status-detail code {
+  background: rgba(255, 255, 255, 0.1);
+  padding: 1px 4px;
+  border-radius: 3px;
+  color: #f1f5f9;
+  font-size: 10.5px;
+}
+
+.btn-dismiss-db-banner {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 18px;
+  cursor: pointer;
+  padding: 2px 6px;
+  line-height: 1;
+  border-radius: 4px;
+  transition: all 0.15s ease;
+}
+
+.btn-dismiss-db-banner:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.slicer-cache-badge.simulated {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.4);
+  color: #fbbf24;
 }
 
 .bar-date-input {

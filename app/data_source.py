@@ -71,6 +71,10 @@ def try_get_clickhouse_client(force_refresh: bool = False):
         return None, "ClickHouse connection in cooldown (temporarily unreachable)"
 
     if settings.CLICKHOUSE_HOST:
+        # Fast-fail if password is a masked placeholder
+        if settings.CLICKHOUSE_PASSWORD in ("**************", "your_password_here", "placeholder", ""):
+            return None, f"ClickHouse password in .env is masked ('{settings.CLICKHOUSE_PASSWORD}') and host requires corporate VPN"
+
         try:
             import clickhouse_connect
             client = clickhouse_connect.get_client(
@@ -80,7 +84,7 @@ def try_get_clickhouse_client(force_refresh: bool = False):
                 password=settings.CLICKHOUSE_PASSWORD,
                 database=settings.CLICKHOUSE_DATABASE,
                 secure=settings.CLICKHOUSE_SECURE,
-                connect_timeout=2,
+                connect_timeout=3,
             )
             _LAST_CLICKHOUSE_FAILURE = 0.0
             return client, "clickhouse_connect"

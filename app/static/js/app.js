@@ -234,6 +234,12 @@ function initMap() {
 }
 
 function setupEventListeners() {
+  // DB status banner dismissal
+  document.getElementById('btnDismissDbBanner')?.addEventListener('click', () => {
+    const banner = document.getElementById('hexmapDbStatusBanner');
+    if (banner) banner.style.display = 'none';
+  });
+
   // City search submit
   document.getElementById('searchForm').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -1815,22 +1821,38 @@ function updateCacheStatusUI(data) {
   if (!pill || !text) return;
 
   const src = data.data_source || '';
-  if (src.includes('Cached') || src.includes('0ms')) {
-    pill.className = 'cache-status-pill';
-    text.textContent = '⚡ Cached (0ms)';
+  const isFallback = Boolean(data.is_fallback || src.includes('Simulated') || src.includes('Fallback') || src.includes('Dataset Engine'));
+
+  if (isFallback) {
+    pill.className = 'cache-status-pill simulated';
+    text.textContent = '⚠️ Simulated Data (DB Offline)';
+    pill.title = data.db_error || 'ClickHouse DB unreachable from cloud sandbox. Showing simulated orders.';
+  } else if (src.includes('Cached') || src.includes('0ms')) {
+    pill.className = 'cache-status-pill live';
+    text.textContent = '⚡ ClickHouse Cached (0ms)';
     pill.title = src;
-  } else if (src.includes('Incremental')) {
-    pill.className = 'cache-status-pill fetching';
-    text.textContent = '🔄 Incremental Hit';
-    pill.title = src;
-  } else if (src.includes('Refreshed')) {
-    pill.className = 'cache-status-pill fetching';
-    text.textContent = '🔄 Refreshed';
+  } else if (src.includes('Live')) {
+    pill.className = 'cache-status-pill live';
+    text.textContent = '🟢 ClickHouse Live';
     pill.title = src;
   } else {
     pill.className = 'cache-status-pill';
     text.textContent = '⚡ In-Memory Cache';
     pill.title = src;
+  }
+
+  // Update bottom drawer badge
+  const slicerBadge = document.getElementById('slicerCacheBadge');
+  if (slicerBadge) {
+    if (isFallback) {
+      slicerBadge.textContent = '⚠️ Simulated Data';
+      slicerBadge.className = 'slicer-cache-badge simulated';
+      slicerBadge.title = data.db_error || 'Database unreachable. Using simulated dataset.';
+    } else {
+      slicerBadge.textContent = '⚡ DB Connected';
+      slicerBadge.className = 'slicer-cache-badge';
+      slicerBadge.title = 'Live ClickHouse database connected.';
+    }
   }
 
   updateCalendarCacheStats();
@@ -1935,6 +1957,20 @@ function applyCityData(data, isNewCity = false) {
   if (isNewCity) {
     clearHexSelection();
     closeSingleInspector();
+  }
+
+  // Handle database connection alert banner
+  const banner = document.getElementById('hexmapDbStatusBanner');
+  const bannerDetail = document.getElementById('hexmapDbStatusDetail');
+  if (banner) {
+    if (data.is_fallback) {
+      banner.style.display = 'flex';
+      if (bannerDetail && data.db_error) {
+        bannerDetail.innerHTML = `Cannot connect to ClickHouse: <code>${data.db_error}</code>.<br>Currently showing synthetic simulation orders. When run on Snapp corporate VPN with valid <code>.env</code> credentials, real database orders load automatically. You can also upload a custom CSV.`;
+      }
+    } else {
+      banner.style.display = 'none';
+    }
   }
 
   updateKpis(data.kpis, state.city, data.data_source);
