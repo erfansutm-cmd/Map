@@ -1770,7 +1770,7 @@
 </div> <!-- /.app-container -->
 
 <!-- Initial City & Period Setup Modal -->
-<div id="initSessionModal" class="modal-overlay">
+<div id="initSessionModal" class="modal-overlay open">
   <div class="modal-dialog init-session-dialog">
     <div class="init-dialog-header">
       <div class="init-dialog-icon">
@@ -1827,8 +1827,11 @@
           <!-- Left: Quick Presets (Ending Yesterday) -->
           <div class="init-cal-presets">
             <div class="popover-label" style="margin-bottom:6px;font-size:10px;text-transform:uppercase;color:#64748b;font-weight:700">Quick Presets</div>
+            <button type="button" class="init-preset-btn" data-preset="yesterday" data-single="yesterday" title="Yesterday (Single Day)">
+              Yesterday
+            </button>
             <button type="button" class="init-preset-btn" data-preset="last_week" data-relative="7" title="7 days ending yesterday">
-              Last Week
+              Last Week (7D)
             </button>
             <button type="button" class="init-preset-btn" data-preset="last_2_weeks" data-relative="14" title="14 days ending yesterday">
               Last 2 Weeks

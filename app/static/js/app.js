@@ -180,9 +180,6 @@ document.addEventListener('DOMContentLoaded', () => {
   initSessionDialog();
   setupBottomSlicerDrawer();
 
-  // Load city fleet data on startup with dates selected so map and analytics are immediately ready!
-  loadCityData(state.city || 'isfahan', true);
-
   window.addEventListener('resize', () => {
     if (map) map.invalidateSize();
     if (incPlanMap) incPlanMap.invalidateSize();
@@ -1360,7 +1357,15 @@ function initSessionDialog() {
       let sDate = btn.dataset.start;
       let eDate = btn.dataset.end;
 
-      if (btn.dataset.relative) {
+      if (btn.dataset.single === 'yesterday') {
+        const yest = new Date();
+        yest.setDate(yest.getDate() - 1);
+        const y = yest.getFullYear();
+        const m = String(yest.getMonth() + 1).padStart(2, '0');
+        const d = String(yest.getDate()).padStart(2, '0');
+        sDate = `${y}-${m}-${d}`;
+        eDate = sDate;
+      } else if (btn.dataset.relative) {
         const days = parseInt(btn.dataset.relative, 10);
         const rng = getRelativeDateRange(days);
         sDate = rng.start;
