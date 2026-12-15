@@ -5125,39 +5125,41 @@ function filterHexagons() {
 // Update Legend UI based on active color metric
 function updateLegend() {
   if (!state.data) return;
+  const titleEl = document.getElementById('legendTitle');
+  if (!titleEl) return;
   const layerData = state.data.layers[state.currentLayer].res[state.currentRes];
   if (!layerData) return;
 
   const s = layerData.scale;
-  const titleEl = document.getElementById('legendTitle');
   const subEl = document.getElementById('legendSub');
   const minEl = document.getElementById('legendMin');
   const maxEl = document.getElementById('legendMax');
 
   if (state.colorMetric === 'ha') {
     titleEl.textContent = `HA${state.threshold}% SLA Breach Rate`;
-    subEl.textContent = `Orders exceeding ${state.threshold} min contractual accept`;
-    minEl.textContent = `${s.vmin.toFixed(0)}% (Fast)`;
-    maxEl.textContent = `${s.vmax.toFixed(0)}% (Slow)`;
+    if (subEl) subEl.textContent = `Orders exceeding ${state.threshold} min contractual accept`;
+    if (minEl) minEl.textContent = `${s.vmin.toFixed(0)}% (Fast)`;
+    if (maxEl) maxEl.textContent = `${s.vmax.toFixed(0)}% (Slow)`;
   } else if (state.colorMetric === 'mean') {
     titleEl.textContent = `Mean Accept Duration (minutes)`;
-    subEl.textContent = `Average time from order creation to courier accept`;
-    minEl.textContent = `${s.mmin.toFixed(0)} min (Fastest)`;
-    maxEl.textContent = `${s.mmax.toFixed(0)} min (Slowest)`;
+    if (subEl) subEl.textContent = `Average time from order creation to courier accept`;
+    if (minEl) minEl.textContent = `${s.mmin.toFixed(0)} min (Fastest)`;
+    if (maxEl) maxEl.textContent = `${s.mmax.toFixed(0)} min (Slowest)`;
   } else if (state.colorMetric === 'fare') {
     titleEl.textContent = `Mean Biker Fare & Incentive`;
-    subEl.textContent = `Mean final biker fare and incentive per order in cell`;
-    minEl.textContent = `${formatFare(s.fmin || 0)} (Lowest)`;
-    maxEl.textContent = `${formatFare(s.fmax || 60000)} (Highest)`;
+    if (subEl) subEl.textContent = `Mean final biker fare and incentive per order in cell`;
+    if (minEl) minEl.textContent = `${formatFare(s.fmin || 0)} (Lowest)`;
+    if (maxEl) maxEl.textContent = `${formatFare(s.fmax || 60000)} (Highest)`;
   } else {
     titleEl.textContent = `Citywide HA${state.threshold}% Order Share`;
-    subEl.textContent = `Percentage of whole city's hyper act orders`;
-    minEl.textContent = `0.0% (Low Share)`;
+    if (subEl) subEl.textContent = `Percentage of whole city's hyper act orders`;
+    if (minEl) minEl.textContent = `0.0% (Low Share)`;
     const smaxVal = s.smax || 5.0;
-    maxEl.textContent = `${smaxVal.toFixed(1)}% (High Share)`;
+    if (maxEl) maxEl.textContent = `${smaxVal.toFixed(1)}% (High Share)`;
   }
 
-  document.getElementById('legendMinOrders').textContent = state.minOrders;
+  const minOrdersEl = document.getElementById('legendMinOrders');
+  if (minOrdersEl) minOrdersEl.textContent = state.minOrders;
 }
 
 // Update Resolution Controls UI

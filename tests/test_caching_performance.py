@@ -149,6 +149,14 @@ class TestCachingPerformance(unittest.TestCase):
         self.assertIn("opacity: 1 !important;", css)
         self.assertIn("visibility: visible !important;", css)
 
+    def test_bottom_right_legend_card_removed(self):
+        """Verify bottom-right legend card is removed so zoom controls are completely unobstructed."""
+        with open("app/templates/index.html", "r", encoding="utf-8") as f:
+            html = f.read()
+        self.assertNotIn("map-legend-card", html)
+        self.assertNotIn("legendTitle", html)
+        self.assertNotIn("Orders exceeding 30 min contractual accept", html)
+
 
 if __name__ == "__main__":
     unittest.main()

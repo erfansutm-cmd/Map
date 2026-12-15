@@ -1805,20 +1805,9 @@ body.map-only-mode .btn-exit-map-only {
   background: #fee2e2;
 }
 
-/* Legend Card */
+/* Legend Card (Removed to avoid obstructing bottom zoom controls) */
 .map-legend-card {
-  position: absolute;
-  bottom: 34px;
-  right: 12px;
-  z-index: 900;
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(10px);
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
-  border: 1px solid var(--border-color);
-  width: 220px;
-  font-size: 11px;
+  display: none !important;
 }
 
 .legend-bar {
@@ -4359,9 +4348,10 @@ body.map-only-mode .btn-exit-map-only {
 
 /* Leaflet Zoom Control: Bottom-Right placement with sleek dark buttons */
 .leaflet-bottom.leaflet-right {
-  bottom: 10px !important;
-  right: 12px !important;
-  z-index: 850 !important;
+  bottom: 14px !important;
+  right: 14px !important;
+  z-index: 950 !important;
+  pointer-events: auto !important;
 }
 
 .leaflet-touch .leaflet-control-zoom,
@@ -4374,6 +4364,7 @@ body.map-only-mode .btn-exit-map-only {
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   margin: 0 !important;
+  pointer-events: auto !important;
 }
 
 .leaflet-control-zoom a {
@@ -4402,10 +4393,6 @@ body.map-only-mode .btn-exit-map-only {
 
 /* Small Screen and Low Viewport Height Adjustments */
 @media (max-height: 820px) {
-  .map-legend-card {
-    bottom: 30px;
-    right: 10px;
-  }
   .merged-selection-panel {
     top: 8px;
     right: 8px;
@@ -4467,10 +4454,6 @@ body.map-only-mode .btn-exit-map-only {
 }
 
 @media (max-height: 680px) {
-  .map-legend-card {
-    bottom: 26px;
-    right: 8px;
-  }
   .merged-selection-panel {
     top: 4px;
     right: 4px;
