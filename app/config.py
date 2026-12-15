@@ -46,6 +46,7 @@ class Settings(BaseModel):
     CLICKHOUSE_USER: str = os.getenv("CLICKHOUSE_USER", "default")
     CLICKHOUSE_PASSWORD: str = os.getenv("CLICKHOUSE_PASSWORD", "")
     CLICKHOUSE_DATABASE: str = os.getenv("CLICKHOUSE_DB", os.getenv("CLICKHOUSE_DATABASE", "default"))
-    CLICKHOUSE_SECURE: bool = os.getenv("CLICKHOUSE_SECURE", "false").lower() in ("true", "1", "yes")
+    CLICKHOUSE_SECURE: bool = os.getenv("CLICKHOUSE_SECURE", "true" if os.getenv("CLICKHOUSE_PORT") == "8443" else "false").lower() in ("true", "1", "yes")
+    CLICKHOUSE_CONNECT_TIMEOUT: int = int(os.getenv("CLICKHOUSE_CONNECT_TIMEOUT", "20"))
 
 settings = Settings()

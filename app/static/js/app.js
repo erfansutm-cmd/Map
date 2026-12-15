@@ -2055,7 +2055,11 @@ async function loadCityData(city, isNewCity = false, forceRefresh = false, isSil
       banner.style.display = 'flex';
       if (bannerTitle) bannerTitle.textContent = 'Cannot Connect to Database';
       if (bannerDetail) {
-        bannerDetail.textContent = `Cannot connect to ClickHouse database: ${err.message}`;
+        let msg = err.message || 'Connection failed';
+        if (msg.startsWith('Cannot connect to ClickHouse database: Cannot connect')) {
+          msg = msg.replace('Cannot connect to ClickHouse database: ', '');
+        }
+        bannerDetail.textContent = msg;
       }
     }
 

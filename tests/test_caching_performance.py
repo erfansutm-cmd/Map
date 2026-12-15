@@ -1,5 +1,6 @@
 import time
 import unittest
+from unittest.mock import patch
 from fastapi.testclient import TestClient
 import pandas as pd
 
@@ -25,7 +26,8 @@ class TestCachingPerformance(unittest.TestCase):
         clear_day_cache()
         ANALYSIS_JSON_CACHE.clear()
 
-    def test_fetch_saves_to_disk_and_memory_immediately(self):
+    @patch("app.data_source.try_get_clickhouse_client", return_value=(None, "Connection timed out"))
+    def test_fetch_saves_to_disk_and_memory_immediately(self, mock_client):
         """When ClickHouse is offline, requesting uncached data returns 503 with Cannot connect."""
         city = "isfahan"
         start_date = "2026-10-22"
@@ -169,7 +171,8 @@ class TestCachingPerformance(unittest.TestCase):
         self.assertNotIn("legendTitle", html)
         self.assertNotIn("Orders exceeding 30 min contractual accept", html)
 
-    def test_db_status_banner_and_cannot_connect_status(self):
+    @patch("app.data_source.try_get_clickhouse_client", return_value=(None, "Connection timed out"))
+    def test_db_status_banner_and_cannot_connect_status(self, mock_client):
         """Verify hexmap contains DB connection status banner and backend returns 503 when DB is offline."""
         with open("app/templates/index.html", "r", encoding="utf-8") as f:
             html = f.read()

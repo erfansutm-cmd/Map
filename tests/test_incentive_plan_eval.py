@@ -189,17 +189,17 @@ ORD-3,8003,DELIVERED
 5001,10
 5002,15
 """
-        # Test 1: When ClickHouse is not available and allow_fallback=False, returns 503
+        # Test 1: When ClickHouse is not available, returns 503
         payload_db_err = {
             "city": "isfahan",
             "date": "2026-11-05",
             "hexagons_csv": csv_hex,
             "experiment_bikers_csv": csv_bikers,
-            "allow_fallback": False,
         }
-        res_db_err = self.client.post("/api/incentive-plan/evaluate", json=payload_db_err)
-        self.assertEqual(res_db_err.status_code, 503)
-        self.assertIn("Database Connection Error", res_db_err.json()["detail"])
+        with patch("app.main.fetch_orders", side_effect=RuntimeError("Connection timed out")):
+            res_db_err = self.client.post("/api/incentive-plan/evaluate", json=payload_db_err)
+            self.assertEqual(res_db_err.status_code, 503)
+            self.assertIn("Database Connection Error", res_db_err.json()["detail"])
 
         # Test 2: Validation of hex_id column requirement (missing hex_id returns 400)
         invalid_hex_payload = {

@@ -171,7 +171,7 @@ def get_city_data(
         except RuntimeError as e:
             raise HTTPException(
                 status_code=503,
-                detail=f"Cannot connect to ClickHouse database ({settings.CLICKHOUSE_HOST}:{settings.CLICKHOUSE_PORT}). Error: {e}"
+                detail=str(e)
             )
 
         total_orders_all_shifts = len(df)
@@ -258,7 +258,7 @@ def export_html(
             selected_dates=selected_dates,
         )
     except RuntimeError as e:
-        raise HTTPException(status_code=503, detail=f"Cannot connect to database: {e}")
+        raise HTTPException(status_code=503, detail=str(e))
 
     analysis = analyze_city_orders(
         df=df,
@@ -494,7 +494,7 @@ def export_biker_rides_csv_endpoint(payload: Dict[str, Any]):
             threshold=settings.DEFAULT_THRESHOLD,
         )
     except RuntimeError as e:
-        raise HTTPException(status_code=503, detail=f"Cannot connect to database: {e}")
+        raise HTTPException(status_code=503, detail=str(e))
 
     if canonical_shifts != ["all"]:
         df = filter_orders_by_shift(df, canonical_shifts)
@@ -562,7 +562,7 @@ def preview_biker_rides_endpoint(payload: Dict[str, Any]):
             threshold=settings.DEFAULT_THRESHOLD,
         )
     except RuntimeError as e:
-        raise HTTPException(status_code=503, detail=f"Cannot connect to database: {e}")
+        raise HTTPException(status_code=503, detail=str(e))
 
     shift = str(payload.get("shift") or "all").strip().lower()
     canonical_shifts = normalize_shifts(shift)
@@ -647,7 +647,7 @@ def export_biker_rides_csv_get(
             threshold=settings.DEFAULT_THRESHOLD,
         )
     except RuntimeError as e:
-        raise HTTPException(status_code=503, detail=f"Cannot connect to database: {e}")
+        raise HTTPException(status_code=503, detail=str(e))
 
     canonical_shifts = normalize_shifts(shift)
     if canonical_shifts != ["all"]:
@@ -838,39 +838,6 @@ def evaluate_incentive_plan_endpoint(payload: Dict[str, Any], response: Response
                 last_created_at = str(m).strip()
         except Exception:
             pass
-
-    # Direct ClickHouse query to verify live table max(created_at) for this exact date and parameters
-    try:
-        from app.data_source import try_get_clickhouse_client
-        ch_client, _ = try_get_clickhouse_client(force_refresh=True)
-        if ch_client is not None:
-            clean_city = normalize_city_name(city)
-            d_clause = "created_date = today()" if target_date.lower() == "today" else f"created_date = toDate('{target_date}')"
-            q_nonce = f"{time.time_ns()}"
-            verify_sql = f"""
-/* verify_cache_nonce: {q_nonce} */
-SELECT max(created_at) AS last_created_at
-FROM dwh_box.fact_ka
-WHERE city = '{clean_city}'
-  AND status = '{status}'
-  AND customer_id = {customer_id}
-  AND {d_clause}
-"""
-            query_settings = {"use_query_cache": 0}
-            if hasattr(ch_client, "query_df"):
-                v_df = ch_client.query_df(verify_sql, settings=query_settings)
-                if len(v_df) > 0 and "last_created_at" in v_df.columns:
-                    val = v_df["last_created_at"].iloc[0]
-                    if val is not None and str(val).strip() and str(val).lower() != "nat":
-                        last_created_at = str(val).strip()
-            else:
-                v_res = ch_client.query(verify_sql, settings=query_settings)
-                if v_res and v_res.result_rows and v_res.result_rows[0]:
-                    val = v_res.result_rows[0][0]
-                    if val is not None and str(val).strip():
-                        last_created_at = str(val).strip()
-    except Exception:
-        pass
 
     results["data_source"] = data_source_label
     results["last_created_at"] = last_created_at

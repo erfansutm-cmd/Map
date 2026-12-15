@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 import pandas as pd
 import numpy as np
 
@@ -156,7 +157,8 @@ class TestEngine(unittest.TestCase):
         self.assertIn("leaflet", html)
         self.assertIn("Citywide HA", html)
 
-    def test_no_mock_data_raised_when_clickhouse_unreachable(self):
+    @patch("app.data_source.try_get_clickhouse_client", return_value=(None, "Connection timed out"))
+    def test_no_mock_data_raised_when_clickhouse_unreachable(self, mock_client):
         # With default settings where ClickHouse is not running, fetch_orders must raise RuntimeError
         # and NEVER silently generate synthetic/mock data.
         with self.assertRaises(RuntimeError) as ctx:
@@ -185,9 +187,10 @@ class TestEngine(unittest.TestCase):
 
         # When requesting another day NOT in the cache (e.g. 2026-09-15 outside last 2 weeks),
         # it identifies missing day and triggers DB fetch (raising RuntimeError if DB unreachable)
-        with self.assertRaises(RuntimeError) as ctx:
-            fetch_orders("isfahan", start_date="2026-09-15", end_date="2026-09-15")
-        self.assertIn("ClickHouse", str(ctx.exception))
+        with patch("app.data_source.try_get_clickhouse_client", return_value=(None, "Connection timed out")):
+            with self.assertRaises(RuntimeError) as ctx:
+                fetch_orders("isfahan", start_date="2026-09-15", end_date="2026-09-15")
+            self.assertIn("ClickHouse", str(ctx.exception))
 
     def test_biker_active_vendors_calculation(self):
         from app.engine import compute_biker_active_vendors_avg

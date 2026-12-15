@@ -27,21 +27,8 @@ QUERIED_DATES: Set[Tuple[str, str, int, str]] = set()
 # Daily stats memoization cache: (date_str, threshold, row_count) -> info_dict
 DAILY_BREAKDOWN_CACHE: Dict[Tuple[str, int, int], Dict[str, Any]] = {}
 
-# Circuit breaker for ClickHouse connection attempts
-_LAST_CLICKHOUSE_FAILURE: float = 0.0
-CLICKHOUSE_COOLDOWN_SEC: float = 60.0
-
-
-def reset_clickhouse_cooldown():
-    """Reset the ClickHouse connection circuit breaker."""
-    global _LAST_CLICKHOUSE_FAILURE
-    _LAST_CLICKHOUSE_FAILURE = 0.0
-
-
 def clear_day_cache():
     """Clear both in-memory cache and disk file cache."""
-    global _LAST_CLICKHOUSE_FAILURE
-    _LAST_CLICKHOUSE_FAILURE = 0.0
     DAY_CACHE.clear()
     QUERIED_DATES.clear()
     DAILY_BREAKDOWN_CACHE.clear()
@@ -49,32 +36,32 @@ def clear_day_cache():
 
 
 def try_get_clickhouse_client(force_refresh: bool = False):
-    """Try to obtain a ClickHouse client from connect.py or settings with circuit-breaker protection."""
-    global _LAST_CLICKHOUSE_FAILURE
-
-    for path in [os.getcwd(), os.path.dirname(__file__), "/home/user/Map", "/home/user"]:
-        if os.path.exists(os.path.join(path, "connect.py")):
+    """Try to obtain a ClickHouse client from connect.py or environment settings."""
+    # 1. Try connect.py if present in workspace or home directories
+    search_paths = [
+        os.getcwd(),
+        os.path.dirname(__file__),
+        os.path.abspath(os.path.join(os.path.dirname(__file__), "..")),
+        os.path.expanduser("~"),
+        "/home/user/Map",
+        "/home/user",
+    ]
+    for path in search_paths:
+        c_file = os.path.join(path, "connect.py")
+        if os.path.exists(c_file):
             if path not in sys.path:
                 sys.path.insert(0, path)
             try:
                 import connect  # type: ignore
                 client = connect.get_client() if hasattr(connect, "get_client") else getattr(connect, "client", None)
                 if client is not None:
-                    _LAST_CLICKHOUSE_FAILURE = 0.0
                     return client, "connect.py"
             except Exception as e:
                 print(f"Failed to load connect.py from {path}: {e}")
 
-    # Circuit breaker: skip immediate retry if connection recently failed and not force-refreshing
-    now = time.time()
-    if not force_refresh and (now - _LAST_CLICKHOUSE_FAILURE < CLICKHOUSE_COOLDOWN_SEC):
-        return None, "ClickHouse connection in cooldown (temporarily unreachable)"
-
+    # 2. Try clickhouse-connect using environment settings
     if settings.CLICKHOUSE_HOST:
-        # Fast-fail if password is a masked placeholder
-        if settings.CLICKHOUSE_PASSWORD in ("**************", "your_password_here", "placeholder", ""):
-            return None, f"ClickHouse password in .env is masked ('{settings.CLICKHOUSE_PASSWORD}') and host requires corporate VPN"
-
+        timeout_sec = getattr(settings, "CLICKHOUSE_CONNECT_TIMEOUT", 20)
         try:
             import clickhouse_connect
             client = clickhouse_connect.get_client(
@@ -84,14 +71,22 @@ def try_get_clickhouse_client(force_refresh: bool = False):
                 password=settings.CLICKHOUSE_PASSWORD,
                 database=settings.CLICKHOUSE_DATABASE,
                 secure=settings.CLICKHOUSE_SECURE,
-                connect_timeout=3,
+                connect_timeout=timeout_sec,
+                send_receive_timeout=300,
             )
-            _LAST_CLICKHOUSE_FAILURE = 0.0
             return client, "clickhouse_connect"
         except Exception as e:
-            _LAST_CLICKHOUSE_FAILURE = time.time()
             print(f"ClickHouse connection failed ({settings.CLICKHOUSE_HOST}:{settings.CLICKHOUSE_PORT}): {e}")
-            return None, str(e)
+            err_str = str(e)
+            if "timed out" in err_str.lower() or "connecttimeouterror" in err_str.lower():
+                desc = f"Connection timed out (timeout={timeout_sec}s). Host is an internal corporate endpoint and requires active Snapp VPN"
+            elif "authentication" in err_str.lower() or "password" in err_str.lower() or "516" in err_str:
+                desc = f"Authentication failed for user '{settings.CLICKHOUSE_USER}'. Please verify CLICKHOUSE_PASSWORD in .env"
+            elif "refused" in err_str.lower():
+                desc = f"Connection refused on {settings.CLICKHOUSE_HOST}:{settings.CLICKHOUSE_PORT}"
+            else:
+                desc = err_str.split("\n")[0][:180]
+            return None, desc
 
     return None, "No ClickHouse host configured"
 
@@ -269,9 +264,9 @@ def fetch_orders(
         client, client_desc = try_get_clickhouse_client(force_refresh=force_refresh)
         if client is None:
             err_msg = (
-                f"ClickHouse connection error ({client_desc}). "
-                f"Host: {settings.CLICKHOUSE_HOST}:{settings.CLICKHOUSE_PORT}, User: {settings.CLICKHOUSE_USER}. "
-                "Please verify ClickHouse credentials in .env or upload an orders CSV."
+                f"Cannot connect to ClickHouse database ({settings.CLICKHOUSE_HOST}:{settings.CLICKHOUSE_PORT}): {client_desc}. "
+                f"User: {settings.CLICKHOUSE_USER}. "
+                "Please ensure Snapp corporate VPN is active, verify .env credentials, or upload an orders CSV."
             )
             raise RuntimeError(err_msg)
 
