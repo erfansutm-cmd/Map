@@ -38,6 +38,13 @@ from app.incentive_eval import (
     parse_bikers_csv,
     generate_incentive_eval_csv,
 )
+from app.shifts import (
+    get_shift_info,
+    normalize_shift_id,
+    get_available_shifts,
+    filter_orders_by_shift,
+    PRICING_SHIFTS,
+)
 from app.file_cache import (
     save_df_to_file,
     load_df_from_file,
@@ -122,7 +129,7 @@ def generate_fallback_orders(
             num_vendors = int(rng.integers(14, 26))
             vendor_ids = [5000 + int(rng.integers(0, num_vendors)) for _ in range(n)]
 
-            minute_offsets = rng.integers(8 * 60, 23 * 60, size=n)
+            minute_offsets = rng.integers(0, 24 * 60, size=n)
             created_ats = [
                 pd.to_datetime(d_str) + pd.Timedelta(minutes=int(m))
                 for m in minute_offsets
@@ -242,7 +249,7 @@ def generate_fallback_orders(
             num_vendors = int(rng.integers(14, 26))
             vendor_ids = [5000 + int(rng.integers(0, num_vendors)) for _ in range(n)]
 
-            minute_offsets = rng.integers(8 * 60, 23 * 60, size=n)
+            minute_offsets = rng.integers(0, 24 * 60, size=n)
             created_ats = [
                 pd.to_datetime(d_str) + pd.Timedelta(minutes=int(m))
                 for m in minute_offsets
@@ -337,10 +344,11 @@ def get_city_data(
     res_min: int = Query(default=settings.RES_MIN, ge=4, le=10),
     res_max: int = Query(default=settings.RES_MAX, ge=6, le=12),
     dates: Optional[str] = Query(default=None, description="Comma-separated list of selected dates YYYY-MM-DD"),
+    shift: str = Query(default="all", description="Pricing shift ID (all, shift_1..shift_7)"),
     force_refresh: bool = Query(default=False),
 ):
     """
-    Fetch and analyze orders for a given city and selected days in ONE query.
+    Fetch and analyze orders for a given city, selected days, and shift in ONE query.
     Runs synchronously in threadpool so Uvicorn event loop is never blocked.
     """
     try:
@@ -349,6 +357,9 @@ def get_city_data(
         city_key = city_info["key"]
         all_req_dates = get_dates_between(start_date, end_date)
         active_dates_tuple = tuple(sorted(selected_dates if selected_dates is not None else all_req_dates))
+        canonical_shift = normalize_shift_id(shift)
+        shift_info = get_shift_info(canonical_shift)
+
         analysis_cache_key = (
             city_key,
             status,
@@ -358,6 +369,7 @@ def get_city_data(
             res_min,
             res_max,
             active_dates_tuple,
+            canonical_shift,
         )
 
         if not force_refresh:
@@ -413,6 +425,12 @@ def get_city_data(
                     force_refresh=force_refresh,
                 )
 
+        total_orders_all_shifts = len(df)
+        if canonical_shift != "all":
+            df = filter_orders_by_shift(df, canonical_shift)
+            daily_breakdown = compute_daily_breakdown(df, all_dates, threshold)
+        total_orders_in_shift = len(df)
+
         analysis = analyze_city_orders(
             df=df,
             threshold=threshold,
@@ -438,6 +456,10 @@ def get_city_data(
         analysis["selected_dates"] = selected_dates if selected_dates is not None else all_dates
         analysis["map_api_key"] = settings.MAP_API_KEY
         analysis["tile_url"] = settings.TILE_URL.replace("{key}", settings.MAP_API_KEY)
+        analysis["shift"] = shift_info
+        analysis["available_shifts"] = get_available_shifts()
+        analysis["total_orders_in_shift"] = total_orders_in_shift
+        analysis["total_orders_all_shifts"] = total_orders_all_shifts
 
         # Pre-serialize to fast JSON string and save to memory and disk cache
         json_str = json.dumps(analysis)
@@ -715,6 +737,9 @@ def export_biker_rides_csv_endpoint(payload: Dict[str, Any]):
         except (ValueError, TypeError):
             pass
 
+    shift = str(payload.get("shift") or "all").strip().lower()
+    canonical_shift = normalize_shift_id(shift)
+
     try:
         df, _, _, _ = fetch_orders(
             city=city,
@@ -731,6 +756,9 @@ def export_biker_rides_csv_endpoint(payload: Dict[str, Any]):
             end_date=end_date,
             threshold=settings.DEFAULT_THRESHOLD,
         )
+
+    if canonical_shift != "all":
+        df = filter_orders_by_shift(df, canonical_shift)
 
     csv_content, count = generate_biker_rides_csv(
         df=df,
@@ -802,6 +830,11 @@ def preview_biker_rides_endpoint(payload: Dict[str, Any]):
             threshold=settings.DEFAULT_THRESHOLD,
         )
 
+    shift = str(payload.get("shift") or "all").strip().lower()
+    canonical_shift = normalize_shift_id(shift)
+    if canonical_shift != "all":
+        df = filter_orders_by_shift(df, canonical_shift)
+
     raw_sample = (
         payload.get("sample_size")
         or payload.get("sample")
@@ -862,6 +895,7 @@ def export_biker_rides_csv_get(
     layer: str = Query(default="source"),
     status: str = Query(default="DELIVERED"),
     customer_id: int = Query(default=settings.DEFAULT_CUSTOMER_ID),
+    shift: str = Query(default="all"),
     sample_size: Optional[int] = Query(default=None),
 ):
     """Filter bikers by ride count and boundary percentage (more or less) and export as CSV (GET)."""
@@ -885,6 +919,10 @@ def export_biker_rides_csv_get(
             end_date=end_date,
             threshold=settings.DEFAULT_THRESHOLD,
         )
+
+    canonical_shift = normalize_shift_id(shift)
+    if canonical_shift != "all":
+        df = filter_orders_by_shift(df, canonical_shift)
 
     csv_content, count = generate_biker_rides_csv(
         df=df,
@@ -1031,6 +1069,9 @@ def evaluate_incentive_plan_endpoint(payload: Dict[str, Any], response: Response
 
     # Fetch orders for that single date without caching
     allow_fallback = bool(payload.get("allow_fallback", False) or os.getenv("ALLOW_INCENTIVE_FALLBACK", "false").lower() == "true")
+    shift = str(payload.get("shift") or "all").strip().lower()
+    canonical_shift = normalize_shift_id(shift)
+
     try:
         df, data_source_label, _, _ = fetch_orders(
             city=city,
@@ -1056,6 +1097,9 @@ def evaluate_incentive_plan_endpoint(payload: Dict[str, Any], response: Response
                 detail=f"Database Connection Error: Unable to query ClickHouse database for {city.upper()} on {target_date}. Please check network connectivity, VPN, and ClickHouse credentials in .env. Details: {e}"
             )
 
+    if canonical_shift != "all":
+        df = filter_orders_by_shift(df, canonical_shift)
+
     results = evaluate_incentive_plan(
         df=df,
         target_hexes=target_hexes,
@@ -1064,6 +1108,7 @@ def evaluate_incentive_plan_endpoint(payload: Dict[str, Any], response: Response
         city=city,
         date=target_date,
         layer=layer,
+        shift=canonical_shift,
     )
 
     last_created_at = getattr(df, "attrs", {}).get("last_created_at", None)

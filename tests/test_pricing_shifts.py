@@ -1,0 +1,151 @@
+"""
+Unit and integration tests for Tehran Pricing Shifts and Date/Shift Selection.
+Verifies all 7 shifts, time boundary edge cases, DataFrame filtering,
+API endpoint parameters, and caching isolation.
+"""
+import unittest
+import pandas as pd
+from fastapi.testclient import TestClient
+
+from app.main import app, ANALYSIS_JSON_CACHE
+from app.shifts import (
+    PRICING_SHIFTS,
+    SHIFT_LIST,
+    normalize_shift_id,
+    get_shift_info,
+    get_available_shifts,
+    filter_orders_by_shift,
+)
+
+
+class TestPricingShifts(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(app)
+
+    def test_pricing_shifts_definitions(self):
+        """Verify the 7 pricing shifts cover 24 hours without gaps."""
+        self.assertEqual(len(PRICING_SHIFTS), 8)  # 7 shifts + 'all'
+        self.assertIn("all", PRICING_SHIFTS)
+
+        expected_shifts = [
+            ("shift_1", "00:00:00", "08:59:59", 9),
+            ("shift_2", "09:00:00", "11:59:59", 3),
+            ("shift_3", "12:00:00", "14:59:59", 3),
+            ("shift_4", "15:00:00", "16:59:59", 2),
+            ("shift_5", "17:00:00", "18:59:59", 2),
+            ("shift_6", "19:00:00", "21:59:59", 3),
+            ("shift_7", "22:00:00", "23:59:59", 2),
+        ]
+
+        total_hours = 0
+        for s_id, start, end, dur in expected_shifts:
+            self.assertIn(s_id, PRICING_SHIFTS)
+            info = PRICING_SHIFTS[s_id]
+            self.assertEqual(info["start"], start)
+            self.assertEqual(info["end"], end)
+            self.assertEqual(info["duration_hours"], dur)
+            total_hours += dur
+
+        self.assertEqual(total_hours, 24)
+
+    def test_normalize_shift_id(self):
+        """Verify normalization of various shift string representations."""
+        self.assertEqual(normalize_shift_id("all"), "all")
+        self.assertEqual(normalize_shift_id(None), "all")
+        self.assertEqual(normalize_shift_id(""), "all")
+        self.assertEqual(normalize_shift_id("0"), "all")
+        self.assertEqual(normalize_shift_id("all_day"), "all")
+
+        for i in range(1, 8):
+            self.assertEqual(normalize_shift_id(f"shift_{i}"), f"shift_{i}")
+            self.assertEqual(normalize_shift_id(str(i)), f"shift_{i}")
+            self.assertEqual(normalize_shift_id(f"shift {i}"), f"shift_{i}")
+            self.assertEqual(normalize_shift_id(f"Shift_{i}"), f"shift_{i}")
+
+        self.assertEqual(normalize_shift_id("invalid_shift"), "all")
+
+    def test_shift_boundary_filtering(self):
+        """Test timestamp boundary conditions for filtering."""
+        df = pd.DataFrame({
+            "order_id": [1, 2, 3, 4, 5, 6, 7, 8],
+            "created_at": [
+                "2026-11-05 08:59:59",  # Shift 1 end
+                "2026-11-05 09:00:00",  # Shift 2 start
+                "2026-11-05 11:59:59",  # Shift 2 end
+                "2026-11-05 12:00:00",  # Shift 3 start
+                "2026-11-05 14:59:59",  # Shift 3 end
+                "2026-11-05 15:00:00",  # Shift 4 start
+                "2026-11-05 21:59:59",  # Shift 6 end
+                "2026-11-05 22:00:00",  # Shift 7 start
+            ]
+        })
+
+        f1 = filter_orders_by_shift(df, "shift_1")
+        self.assertEqual(f1["order_id"].tolist(), [1])
+
+        f2 = filter_orders_by_shift(df, "shift_2")
+        self.assertEqual(f2["order_id"].tolist(), [2, 3])
+
+        f3 = filter_orders_by_shift(df, "shift_3")
+        self.assertEqual(f3["order_id"].tolist(), [4, 5])
+
+        f4 = filter_orders_by_shift(df, "shift_4")
+        self.assertEqual(f4["order_id"].tolist(), [6])
+
+        f6 = filter_orders_by_shift(df, "shift_6")
+        self.assertEqual(f6["order_id"].tolist(), [7])
+
+        f7 = filter_orders_by_shift(df, "shift_7")
+        self.assertEqual(f7["order_id"].tolist(), [8])
+
+    def test_api_data_shift_parameter_and_cache(self):
+        """Test GET /api/data with shift parameter and isolated cache keys."""
+        ANALYSIS_JSON_CACHE.clear()
+
+        # Request shift_3
+        res3 = self.client.get("/api/data?city=isfahan&start_date=2026-11-05&end_date=2026-11-05&shift=shift_3")
+        self.assertEqual(res3.status_code, 200)
+        d3 = res3.json()
+        self.assertEqual(d3["shift"]["id"], "shift_3")
+        self.assertIn("12:00", d3["shift"]["label"])
+
+        # Request shift_6
+        res6 = self.client.get("/api/data?city=isfahan&start_date=2026-11-05&end_date=2026-11-05&shift=shift_6")
+        self.assertEqual(res6.status_code, 200)
+        d6 = res6.json()
+        self.assertEqual(d6["shift"]["id"], "shift_6")
+        self.assertIn("19:00", d6["shift"]["label"])
+
+        # Verify separate cache entries exist
+        self.assertGreaterEqual(len(ANALYSIS_JSON_CACHE), 2)
+
+    def test_incentive_plan_evaluation_shift(self):
+        """Test POST /api/incentive-plan/evaluate with shift filter."""
+        csv_hex = "hex_id,resolution\n882c1664cbfffff,8\n"
+        csv_bikers = "biker_id\n1001\n1002\n"
+
+        payload = {
+            "city": "isfahan",
+            "date": "2026-11-05",
+            "hexagons_csv": csv_hex,
+            "experiment_bikers_csv": csv_bikers,
+            "shift": "shift_3",
+            "allow_fallback": True,
+        }
+
+        res = self.client.post("/api/incentive-plan/evaluate", json=payload)
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data["status"], "success")
+        self.assertEqual(data["shift"]["id"], "shift_3")
+        self.assertIn("Shift 3", data["filters"]["shift"])
+
+        # Test CSV export contains shift label
+        res_csv = self.client.post("/api/incentive-plan/export-csv", json=data)
+        self.assertEqual(res_csv.status_code, 200)
+        csv_text = res_csv.text
+        self.assertIn("Shift 3", csv_text)
+
+
+if __name__ == "__main__":
+    unittest.main()

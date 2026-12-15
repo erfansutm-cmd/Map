@@ -9,6 +9,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple, Union
 import numpy as np
 import pandas as pd
 import h3
+from app.shifts import get_shift_info, normalize_shift_id
 
 
 def parse_hexagons_csv(content: Union[str, bytes], require_column: bool = True) -> List[str]:
@@ -169,6 +170,7 @@ def evaluate_incentive_plan(
     city: str = "",
     date: str = "",
     layer: str = "source",
+    shift: str = "all",
 ) -> Dict[str, Any]:
     """
     Evaluate zone-based incentive plan metrics on df (for customer_id=2, status=DELIVERED):
@@ -176,7 +178,9 @@ def evaluate_incentive_plan(
     - Experiment Group vs Control Group (all_bikers - experiment_bikers, or other active bikers).
     - Hexagon activity breakdown (hot/peak vs cold/low).
     - Per-biker performance records.
+    - Supports filtering by Tehran pricing shifts.
     """
+    shift_info = get_shift_info(shift)
     target_hex_set = {str(h).strip().lower() for h in target_hexes if str(h).strip()}
     exp_biker_set = {normalize_biker_id(b) for b in experiment_biker_ids if normalize_biker_id(b)}
 
@@ -213,7 +217,7 @@ def evaluate_incentive_plan(
 
     # If df is empty or required columns missing
     if len(df) == 0 or not biker_col or lat_col not in df.columns or lng_col not in df.columns:
-        return _build_empty_evaluation(city, date, len(target_hex_set), len(exp_biker_set), len(ctrl_biker_set or []))
+        return _build_empty_evaluation(city, date, len(target_hex_set), len(exp_biker_set), len(ctrl_biker_set or []), shift=shift)
 
     # Filter out missing coordinates and null bikers
     valid = df[df[lat_col].notnull() & df[lng_col].notnull() & df[biker_col].notnull()].copy()
@@ -471,9 +475,11 @@ def evaluate_incentive_plan(
         "city": city.upper() if city else "CITY",
         "date": date,
         "layer": "source",
+        "shift": shift_info,
         "filters": {
             "customer_id": 2,
             "status": "DELIVERED",
+            "shift": shift_info.get("label", "All Day"),
         },
         "target_hex_count": len(target_hex_set),
         "total_city_orders": total_city_orders,
@@ -495,8 +501,9 @@ def evaluate_incentive_plan(
     }
 
 
-def _build_empty_evaluation(city: str, date: str, hex_count: int, exp_count: int, ctrl_count: int) -> Dict[str, Any]:
+def _build_empty_evaluation(city: str, date: str, hex_count: int, exp_count: int, ctrl_count: int, shift: str = "all") -> Dict[str, Any]:
     """Return default empty evaluation payload."""
+    shift_info = get_shift_info(shift)
     empty_grp = {
         "total_pool_bikers": 0,
         "active_bikers_count": 0,
@@ -517,7 +524,12 @@ def _build_empty_evaluation(city: str, date: str, hex_count: int, exp_count: int
         "city": city.upper() if city else "CITY",
         "date": date,
         "layer": "source",
-        "filters": {"customer_id": 2, "status": "DELIVERED"},
+        "shift": shift_info,
+        "filters": {
+            "customer_id": 2,
+            "status": "DELIVERED",
+            "shift": shift_info.get("label", "All Day"),
+        },
         "target_hex_count": hex_count,
         "total_city_orders": 0,
         "total_zone_orders": 0,
@@ -543,13 +555,15 @@ def generate_incentive_eval_csv(data: Dict[str, Any]) -> str:
     lines: List[str] = []
     city = data.get("city", "CITY")
     date = data.get("date", "")
+    shift_info = data.get("shift") or get_shift_info(data.get("filters", {}).get("shift", "all"))
+    shift_label = shift_info.get("label", "All Day")
     sum_data = data.get("summary", {})
     exp = sum_data.get("experiment", {})
     ctrl = sum_data.get("control", {})
     comp = sum_data.get("comparison", {})
 
-    lines.append(f"# ZONE INCENTIVE PLAN EVALUATION - {city} ({date})")
-    lines.append("# Filters: customer_id=2, status=DELIVERED")
+    lines.append(f"# ZONE INCENTIVE PLAN EVALUATION - {city} ({date}) - Shift: {shift_label}")
+    lines.append(f"# Filters: customer_id=2, status=DELIVERED, shift={shift_info.get('id', 'all')}")
     lines.append("")
     lines.append("SUMMARY METRICS,Experiment Group,Control Group,Delta / Uplift")
     lines.append(f"Total Bikers in Pool,{exp.get('total_pool_bikers', 0)},{ctrl.get('total_pool_bikers', 0)},-")

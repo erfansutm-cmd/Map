@@ -36,11 +36,56 @@ const state = {
   selectedHexes: new Map(),   // Multi-selected cells: hexId -> { h, polygon }
   singleSelectedHex: null,    // Single selected cell
   isUpdatingDays: false,      // Guard flag while days update is in progress
+  shift: 'all',               // Active pricing shift (Tehran time)
+  stagedShift: 'all',         // Pending shift choice before Refresh is clicked
+  stagedStartDate: '2026-10-22',
+  stagedEndDate: '2026-11-05',
+  hasPendingChanges: false,   // True when user picked a new date or shift without clicking Refresh
   bikerExportToggle: 'less',  // 'less' or 'more' (default on less)
   bikerPreviewRecords: [],    // Live cached records for biker preview table
   bikerSortCol: 'percentage_of_rides_in_boundary',
   bikerSortDir: 'desc',
 };
+
+// 7 Pricing Shifts (Tehran time) Metadata
+const SHIFT_METADATA = {
+  all: { id: 'all', label: 'All Day (00:00 - 23:59)', badge: '24h', hours: '00:00 - 23:59' },
+  shift_1: { id: 'shift_1', label: 'Shift 1: Night / Early Morning (00:00 - 08:59)', badge: '00:00 - 08:59', hours: '00:00 - 08:59' },
+  shift_2: { id: 'shift_2', label: 'Shift 2: Morning (09:00 - 11:59)', badge: '09:00 - 11:59', hours: '09:00 - 11:59' },
+  shift_3: { id: 'shift_3', label: 'Shift 3: Lunch Peak (12:00 - 14:59)', badge: '12:00 - 14:59', hours: '12:00 - 14:59' },
+  shift_4: { id: 'shift_4', label: 'Shift 4: Afternoon (15:00 - 16:59)', badge: '15:00 - 16:59', hours: '15:00 - 16:59' },
+  shift_5: { id: 'shift_5', label: 'Shift 5: Evening (17:00 - 18:59)', badge: '17:00 - 18:59', hours: '17:00 - 18:59' },
+  shift_6: { id: 'shift_6', label: 'Shift 6: Dinner Peak (19:00 - 21:59)', badge: '19:00 - 21:59', hours: '19:00 - 21:59' },
+  shift_7: { id: 'shift_7', label: 'Shift 7: Late Night (22:00 - 23:59)', badge: '22:00 - 23:59', hours: '22:00 - 23:59' },
+};
+
+function formatDateDisplay(sDate, eDate) {
+  if (!sDate) return 'Select Date';
+  const startFmt = formatDateReadable(sDate);
+  const endFmt = formatDateReadable(eDate);
+  const year = (eDate || sDate || '').split('-')[0] || '2026';
+  if (!eDate || sDate === eDate) {
+    return `${startFmt}, ${year}`;
+  }
+  return `${startFmt} – ${endFmt}, ${year}`;
+}
+
+function setPendingChanges(hasPending) {
+  state.hasPendingChanges = Boolean(hasPending);
+  const notice = document.getElementById('pendingChangesNotice');
+  const dot = document.getElementById('pendingChangesDot');
+  const btnRefresh = document.getElementById('btnRefreshData');
+
+  if (notice) notice.style.display = state.hasPendingChanges ? 'inline-flex' : 'none';
+  if (dot) dot.style.display = state.hasPendingChanges ? 'block' : 'none';
+  if (btnRefresh) {
+    btnRefresh.classList.toggle('has-pending', state.hasPendingChanges);
+    const label = document.getElementById('refreshButtonText');
+    if (label) {
+      label.textContent = state.hasPendingChanges ? 'Apply & Refresh' : 'Refresh Data';
+    }
+  }
+}
 
 // Helpers for Currency & Fare Formatting
 function formatFare(val) {
@@ -409,7 +454,22 @@ function setupEventListeners() {
         let sDate = chip.dataset.start;
         let eDate = chip.dataset.end;
 
-        if (chip.dataset.relative) {
+        if (chip.dataset.single === 'today') {
+          const now = new Date();
+          const y = now.getFullYear();
+          const m = String(now.getMonth() + 1).padStart(2, '0');
+          const d = String(now.getDate()).padStart(2, '0');
+          sDate = `${y}-${m}-${d}`;
+          eDate = sDate;
+        } else if (chip.dataset.single === 'yesterday') {
+          const yest = new Date();
+          yest.setDate(yest.getDate() - 1);
+          const y = yest.getFullYear();
+          const m = String(yest.getMonth() + 1).padStart(2, '0');
+          const d = String(yest.getDate()).padStart(2, '0');
+          sDate = `${y}-${m}-${d}`;
+          eDate = sDate;
+        } else if (chip.dataset.relative) {
           const days = parseInt(chip.dataset.relative, 10);
           const rng = getRelativeDateRange(days);
           sDate = rng.start;
@@ -432,7 +492,7 @@ function setupEventListeners() {
       });
     });
 
-    // Apply button in popover
+    // Apply button in popover (Stages dates without auto-refreshing!)
     if (btnApplyPeriod) {
       btnApplyPeriod.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -444,24 +504,75 @@ function setupEventListeners() {
         }
         const minD = sDate < eDate ? sDate : eDate;
         const maxD = sDate < eDate ? eDate : sDate;
-        applyNewDatePeriod(minD, maxD);
+
+        state.stagedStartDate = minD;
+        state.stagedEndDate = maxD;
+        updateCalendarTriggerLabel(minD, maxD);
         popover.classList.remove('open');
+
+        const cardStart = document.getElementById('bikerExportStartDate');
+        const cardEnd = document.getElementById('bikerExportEndDate');
+        if (cardStart) cardStart.value = minD;
+        if (cardEnd) cardEnd.value = maxD;
+        updateBikerPeriodDisplay(minD, maxD);
+
+        if (minD !== state.startDate || maxD !== state.endDate) {
+          setPendingChanges(true);
+        }
       });
     }
   }
 
-  // Refresh button (forces cache refresh)
+  // Shift selector dropdown listener (Stages shift without auto-refreshing!)
+  const shiftSelect = document.getElementById('pricingShiftSelect');
+  if (shiftSelect) {
+    shiftSelect.addEventListener('change', (e) => {
+      state.stagedShift = e.target.value;
+      const meta = SHIFT_METADATA[e.target.value] || SHIFT_METADATA.all;
+      const badge = document.getElementById('shiftHoursBadge');
+      if (badge) badge.textContent = meta.badge;
+
+      if (state.stagedShift !== state.shift) {
+        setPendingChanges(true);
+      } else if (state.stagedStartDate === state.startDate && state.stagedEndDate === state.endDate) {
+        setPendingChanges(false);
+      }
+    });
+  }
+
+  // Explicit Refresh button: queries database and reloads data with selected date and shift
   const btnRefresh = document.getElementById('btnRefreshData');
   if (btnRefresh) {
     btnRefresh.addEventListener('click', () => {
+      state.startDate = state.stagedStartDate || state.startDate;
+      state.endDate = state.stagedEndDate || state.endDate;
+      state.shift = state.stagedShift !== undefined ? state.stagedShift : (state.shift || 'all');
+      state.selectedDates = null;
+      setPendingChanges(false);
+      loadCityData(state.city, false, false);
+    });
+  }
+
+  // Bypass cache button (forces fresh query without reading from cache)
+  const btnBypass = document.getElementById('btnForceCacheBust');
+  if (btnBypass) {
+    btnBypass.addEventListener('click', () => {
+      state.startDate = state.stagedStartDate || state.startDate;
+      state.endDate = state.stagedEndDate || state.endDate;
+      state.shift = state.stagedShift !== undefined ? state.stagedShift : (state.shift || 'all');
+      state.selectedDates = null;
+      setPendingChanges(false);
       loadCityData(state.city, false, true);
     });
   }
 
-  // Quick Day Actions
-  document.getElementById('btnSelectAllDays').addEventListener('click', selectAllDays);
-  document.getElementById('btnSelectWeekdays').addEventListener('click', selectWeekdays);
-  document.getElementById('btnSelectWeekends').addEventListener('click', selectWeekends);
+  // Quick Day Actions (safe checks)
+  const btnAllDays = document.getElementById('btnSelectAllDays');
+  if (btnAllDays) btnAllDays.addEventListener('click', selectAllDays);
+  const btnWeekdays = document.getElementById('btnSelectWeekdays');
+  if (btnWeekdays) btnWeekdays.addEventListener('click', selectWeekdays);
+  const btnWeekends = document.getElementById('btnSelectWeekends');
+  if (btnWeekends) btnWeekends.addEventListener('click', selectWeekends);
 
   // Inspector & Merged panel close buttons
   document.getElementById('btnCloseInspector').addEventListener('click', closeSingleInspector);
@@ -872,13 +983,33 @@ function getRelativeDateRange(daysCount) {
   };
 }
 
-function updateCalendarTriggerLabel() {
+function updateCalendarTriggerLabel(sDate, eDate) {
   const lbl = document.getElementById('calendarTriggerLabel');
+  const badge = document.getElementById('datePeriodBadge');
+  const s = sDate || state.stagedStartDate || state.startDate;
+  const e = eDate || state.stagedEndDate || state.endDate;
   if (!lbl) return;
-  const startFmt = formatDateReadable(state.startDate);
-  const endFmt = formatDateReadable(state.endDate);
-  const year = (state.endDate || state.startDate || '').split('-')[0] || '2026';
-  lbl.textContent = `${startFmt} – ${endFmt}, ${year}`;
+
+  if (!s) {
+    lbl.textContent = 'Select Date';
+    if (badge) badge.textContent = 'None';
+    return;
+  }
+
+  const startFmt = formatDateReadable(s);
+  const endFmt = formatDateReadable(e);
+  const year = (e || s || '').split('-')[0] || '2026';
+
+  if (!e || s === e) {
+    lbl.textContent = `${startFmt}, ${year}`;
+    if (badge) badge.textContent = 'Single Day';
+  } else {
+    lbl.textContent = `${startFmt} – ${endFmt}, ${year}`;
+    const d1 = new Date(s + 'T00:00:00');
+    const d2 = new Date(e + 'T00:00:00');
+    const diff = Math.round(Math.abs(d2 - d1) / (1000 * 60 * 60 * 24)) + 1;
+    if (badge) badge.textContent = `${diff} Days`;
+  }
 }
 
 // Interactive Visual Calendar & Cache State
@@ -1727,9 +1858,9 @@ async function applyNewDatePeriod(startDate, endDate) {
 const clientDataCache = new Map();
 let currentFetchController = null;
 
-function buildClientCacheKey(city, threshold, minOrders, customerId, startDate, endDate, selectedDates) {
+function buildClientCacheKey(city, threshold, minOrders, customerId, startDate, endDate, selectedDates, shift = 'all') {
   const datesPart = (selectedDates && selectedDates.length > 0) ? selectedDates.slice().sort().join(',') : 'ALL';
-  return `${city}_${threshold}_${minOrders}_${customerId}_${startDate}_${endDate}_${datesPart}`;
+  return `${city}_${threshold}_${minOrders}_${customerId}_${startDate}_${endDate}_${datesPart}_${shift}`;
 }
 
 // Apply fetched or cached city data to state and UI
@@ -1738,8 +1869,30 @@ function applyCityData(data, isNewCity = false) {
   state.allDates = data.all_dates || [];
   state.selectedDates = data.selected_dates || data.all_dates || [];
   state.dailyStats = data.daily_stats || [];
+  state.shift = data.shift ? data.shift.id : (state.shift || 'all');
+  state.stagedShift = state.shift;
+  state.stagedStartDate = state.startDate;
+  state.stagedEndDate = state.endDate;
+  setPendingChanges(false);
 
   updateCalendarTriggerLabel();
+
+  const shiftSelect = document.getElementById('pricingShiftSelect');
+  if (shiftSelect && shiftSelect.value !== state.shift) {
+    shiftSelect.value = state.shift;
+  }
+  const shiftBadge = document.getElementById('shiftHoursBadge');
+  if (shiftBadge) {
+    const meta = SHIFT_METADATA[state.shift] || SHIFT_METADATA.all;
+    shiftBadge.textContent = meta.badge;
+  }
+
+  const activePillText = document.getElementById('activeFilterText');
+  if (activePillText) {
+    const sName = (data.shift && data.shift.label) ? data.shift.label : 'All Day';
+    const ordCount = data.total_orders_in_shift !== undefined ? data.total_orders_in_shift : (data.kpis ? data.kpis.total_orders : 0);
+    activePillText.innerHTML = `Active: <b>${formatDateDisplay(state.startDate, state.endDate)}</b> &bull; <b>${sName}</b> (${ordCount.toLocaleString()} ord)`;
+  }
 
   const modalStart = document.getElementById('inputStartDate');
   const modalEnd = document.getElementById('inputEndDate');
@@ -1783,7 +1936,8 @@ async function loadCityData(city, isNewCity = false, forceRefresh = false, isSil
     state.customerId,
     state.startDate,
     state.endDate,
-    state.selectedDates
+    state.selectedDates,
+    state.shift || 'all'
   );
 
   // Instant response if already cached in client memory
@@ -1811,6 +1965,7 @@ async function loadCityData(city, isNewCity = false, forceRefresh = false, isSil
       customer_id: state.customerId,
       start_date: state.startDate,
       end_date: state.endDate,
+      shift: state.shift || 'all',
     });
 
     if (forceRefresh) {
@@ -3620,6 +3775,7 @@ async function loadBikerModalPreview() {
         layer: state.currentLayer,
         status: state.status,
         customer_id: state.customerId,
+        shift: state.shift || 'all',
       })
     });
 
@@ -3767,6 +3923,7 @@ async function exportBikersBoundaryCsv() {
         layer: state.currentLayer,
         status: state.status,
         customer_id: state.customerId,
+        shift: state.shift || 'all',
       })
     });
 
@@ -4762,6 +4919,7 @@ function exportStandaloneHtml() {
     customer_id: state.customerId,
     start_date: state.startDate,
     end_date: state.endDate,
+    shift: state.shift || 'all',
   });
   if (state.selectedDates.length > 0) {
     params.append('dates', state.selectedDates.join(','));
@@ -5486,6 +5644,7 @@ async function runIncentivePlanEvaluation(isRefresh = false) {
         hexagons_csv: hexCsv,
         experiment_bikers_csv: expCsv,
         all_bikers_csv: allCsv || null,
+        shift: document.getElementById('incShiftSelect')?.value || 'all',
         layer: 'source', // Always evaluate rides originating with pickup source in target hexagons
         customer_id: 2,
         status: 'DELIVERED',
@@ -5530,6 +5689,10 @@ async function runIncentivePlanEvaluation(isRefresh = false) {
 
     if (elBannerDate) {
       elBannerDate.textContent = data.date || date || '--';
+    }
+    const elBannerShift = document.getElementById('incBannerShift');
+    if (elBannerShift) {
+      elBannerShift.textContent = (data.shift && data.shift.label) ? data.shift.label : 'All Day';
     }
     if (elBannerLatest) {
       elBannerLatest.textContent = data.last_created_at || 'No orders recorded in DB on this calendar date';
