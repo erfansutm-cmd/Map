@@ -180,6 +180,9 @@ document.addEventListener('DOMContentLoaded', () => {
   initSessionDialog();
   setupBottomSlicerDrawer();
 
+  // Load city fleet data on startup with dates selected so map and analytics are immediately ready!
+  loadCityData(state.city || 'isfahan', true);
+
   window.addEventListener('resize', () => {
     if (map) map.invalidateSize();
     if (incPlanMap) incPlanMap.invalidateSize();
@@ -2746,6 +2749,13 @@ function syncSlicerFromData(data) {
   renderShiftSlicerUI();
 
   // Sync days cards
+  if (state.selectedDates && state.selectedDates.length > 0) {
+    daySlicerState.selectedDays = new Set(state.selectedDates);
+  } else if (data.selected_dates && data.selected_dates.length > 0) {
+    daySlicerState.selectedDays = new Set(data.selected_dates);
+  } else if (data.all_dates && data.all_dates.length > 0) {
+    daySlicerState.selectedDays = new Set(data.all_dates);
+  }
   renderDaySlicerCards();
   updateSlicerSummaryPills();
 }
