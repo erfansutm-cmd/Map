@@ -41,6 +41,7 @@ def make_sample_orders_df(city: str = "isfahan", n_orders: int = 200) -> pd.Data
 
     fares = np.random.uniform(35000, 65000, size=n_orders)
     incentives = np.random.uniform(0, 15000, size=n_orders)
+    surges = np.random.uniform(0, 20000, size=n_orders)
 
     return pd.DataFrame({
         "order_id": [f"ord_{i}" for i in range(n_orders)],
@@ -54,6 +55,7 @@ def make_sample_orders_df(city: str = "isfahan", n_orders: int = 200) -> pd.Data
         "created_date": created_dates,
         "final_biker_fare": fares,
         "incentive": incentives,
+        "surge_amount": surges,
     })
 
 
@@ -272,6 +274,31 @@ class TestEngine(unittest.TestCase):
         self.assertIn("avg_biker_fare", kpis)
         self.assertIn("avg_incentive", kpis)
         self.assertGreater(kpis["avg_biker_fare"], 0)
+
+    def test_surge_amount_in_kpis_and_breakdown(self):
+        """Verify surge_amount is included in hexagon data, city KPIs, and daily performance report."""
+        sample_df = make_sample_orders_df("isfahan", n_orders=150)
+        result = analyze_city_orders(sample_df, threshold=30, res_min=8, res_max=8)
+        kpis = result["kpis"]
+        self.assertIn("avg_surge", kpis)
+        self.assertGreater(kpis["avg_surge"], 0)
+
+        hexes = result["layers"]["source"]["res"]["8"]["hexes"]
+        self.assertGreater(len(hexes), 0)
+        self.assertIn("avg_surge", hexes[0])
+        self.assertIn("total_surge", hexes[0])
+
+        dates = sorted(sample_df["created_date"].unique().tolist())
+        daily = compute_daily_breakdown(sample_df, dates, 30)
+        self.assertGreater(len(daily), 0)
+        self.assertIn("avg_surge", daily[0])
+        self.assertGreater(daily[0]["avg_surge"], 0)
+
+        with open("app/templates/index.html", "r", encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn('id="kpiFareSurge"', html)
+        self.assertIn('>Mean Surge</th>', html)
+        self.assertIn('id="modalCityAvgSurge"', html)
 
 
 if __name__ == "__main__":

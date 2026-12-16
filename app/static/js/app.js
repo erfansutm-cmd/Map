@@ -2314,6 +2314,9 @@ function resetKpisToDisconnected() {
   const meanIncEl = document.getElementById('kpiMeanIncentive');
   if (meanIncEl) meanIncEl.textContent = '+0 inc';
 
+  const fareSurgeEl = document.getElementById('kpiFareSurge');
+  if (fareSurgeEl) fareSurgeEl.textContent = '(Surge: --)';
+
   const bottlenecksList = document.getElementById('bottlenecksList');
   if (bottlenecksList) bottlenecksList.innerHTML = '<div style="font-size:11px;color:#ef4444;padding:8px">Cannot connect to database</div>';
 
@@ -2575,6 +2578,11 @@ function updateKpis(kpis, city, dataSource) {
   if (meanIncEl) {
     const rawInc = kpis.avg_incentive !== undefined ? kpis.avg_incentive : 0;
     meanIncEl.textContent = `+${formatFareFull(rawInc)} inc`;
+  }
+  const fareSurgeEl = document.getElementById('kpiFareSurge');
+  if (fareSurgeEl) {
+    const rawSurge = (kpis && (kpis.avg_surge !== undefined ? kpis.avg_surge : kpis.avg_surge_amount)) || 0;
+    fareSurgeEl.textContent = `(Surge: ${formatFareFull(rawSurge)})`;
   }
 }
 
@@ -5625,6 +5633,11 @@ function openCityModal() {
     const rawInc = kpis.avg_incentive !== undefined ? kpis.avg_incentive : 0;
     modalAvgInc.textContent = `+${formatFareFull(rawInc)} Rial`;
   }
+  const modalAvgSurge = document.getElementById('modalCityAvgSurge');
+  if (modalAvgSurge) {
+    const rawSurge = (kpis && (kpis.avg_surge !== undefined ? kpis.avg_surge : kpis.avg_surge_amount)) || 0;
+    modalAvgSurge.textContent = `+${formatFareFull(rawSurge)} Rial`;
+  }
 
   // Daily Table
   const tbody = document.getElementById('modalDailyTableBody');
@@ -5638,6 +5651,8 @@ function openCityModal() {
       const avgStr = (!isNaN(numAvg) && numAvg > 0) ? numAvg.toFixed(1) : '-';
       const fareStr = d.avg_fare ? `${formatFareFull(d.avg_fare)}` : '-';
       const incStr = d.avg_incentive ? `+${formatFareFull(d.avg_incentive)}` : '-';
+      const rawSurge = d.avg_surge !== undefined ? d.avg_surge : 0;
+      const surgeStr = rawSurge ? `+${formatFareFull(rawSurge)}` : '-';
       return `
         <tr style="${rowStyle};border-bottom:1px solid #f1f5f9">
           <td style="padding:5px 8px;font-weight:600">${d.label} ${isSelected ? '' : '<span style="font-size:9px;color:#94a3b8">(excluded)</span>'}</td>
@@ -5648,11 +5663,12 @@ function openCityModal() {
           <td style="padding:5px 8px;font-weight:600;color:#2563eb">${avgStr}</td>
           <td style="padding:5px 8px;font-weight:600;color:#0f172a">${fareStr}</td>
           <td style="padding:5px 8px;font-weight:600;color:#059669">${incStr}</td>
+          <td style="padding:5px 8px;font-weight:600;color:#d97706">${surgeStr}</td>
         </tr>
       `;
     }).join('');
   } else {
-    tbody.innerHTML = '<tr><td colspan="8" style="padding:8px;text-align:center;color:#94a3b8">No daily records available</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" style="padding:8px;text-align:center;color:#94a3b8">No daily records available</td></tr>';
   }
 
   document.getElementById('citywideModal').classList.add('open');

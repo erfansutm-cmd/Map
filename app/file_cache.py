@@ -156,6 +156,8 @@ def load_df_from_file(namespace: str, key_tuple: Tuple) -> Optional[pd.DataFrame
                                 continue
                         if "customer_id" in df.columns:
                             df = df[df["customer_id"].astype(str).str.strip() == "2"].copy()
+                        if "surge_amount" not in df.columns:
+                            df["surge_amount"] = 0.0
                     return df
             except Exception:
                 continue

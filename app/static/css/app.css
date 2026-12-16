@@ -1396,6 +1396,15 @@ html, body {
   margin-bottom: 2px;
 }
 
+.kpi-surge-parenthesis {
+  font-size: 10px;
+  color: #d97706;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+  margin-left: 3px;
+}
+
 .kpi-val {
   font-size: 17px;
   font-weight: 800;

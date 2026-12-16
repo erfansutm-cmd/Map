@@ -535,9 +535,9 @@
         </div>
 
         <div class="kpi-card" id="kpiCardFare" style="cursor:pointer" title="Click to view citywide fare &amp; SLA report">
-          <div class="kpi-title">
+          <div class="kpi-title" id="kpiFareTitle">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"></path><line x1="12" y1="2" x2="12" y2="4"></line><line x1="12" y1="20" x2="12" y2="22"></line></svg>
-            Mean Biker Fare
+            <span>Mean Biker Fare</span> <span id="kpiFareSurge" class="kpi-surge-parenthesis" title="Average surge amount per order">(Surge: 0)</span>
           </div>
           <div id="kpiMeanFare" class="kpi-val" style="color:#2563eb">0</div>
           <div class="kpi-sub"><span id="kpiMeanIncentive" style="color:#059669;font-weight:700">+0 inc</span> &bull; <span>avg / order</span></div>
@@ -1874,6 +1874,10 @@
         <div class="stat-box-label">Mean Incentive / Order</div>
         <div id="modalCityAvgIncentive" class="stat-box-val" style="color:#059669">+0 Rial</div>
       </div>
+      <div class="stat-box">
+        <div class="stat-box-label">Mean Surge / Order</div>
+        <div id="modalCityAvgSurge" class="stat-box-val" style="color:#d97706">+0 Rial</div>
+      </div>
     </div>
 
     <div style="font-size:11px;font-weight:700;color:#0f172a;margin-bottom:4px">Accept Duration Distribution</div>
@@ -1909,6 +1913,7 @@
             <th style="padding:6px 8px">Vendors/Biker</th>
             <th style="padding:6px 8px">Mean Fare</th>
             <th style="padding:6px 8px">Mean Incentive</th>
+            <th style="padding:6px 8px">Mean Surge</th>
           </tr>
         </thead>
         <tbody id="modalDailyTableBody"></tbody>

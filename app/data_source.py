@@ -158,6 +158,19 @@ def compute_daily_breakdown(df: pd.DataFrame, all_dates: List[str], threshold: i
         else:
             avg_inc = 0.0
 
+        # Mean surge amount
+        surge_col = "surge_amount" if "surge_amount" in g.columns else None
+        if surge_col is None:
+            for c in ["surge", "biker_surge", "surge_val"]:
+                if c in g.columns:
+                    surge_col = c
+                    break
+        if surge_col:
+            surge_num = pd.to_numeric(g[surge_col], errors="coerce").dropna()
+            avg_surge = round(float(surge_num.mean()), 0) if len(surge_num) else 0.0
+        else:
+            avg_surge = 0.0
+
         info_res = {
             "orders": total,
             "ha30_count": ha30_count,
@@ -167,6 +180,7 @@ def compute_daily_breakdown(df: pd.DataFrame, all_dates: List[str], threshold: i
             "avg_vendors_per_biker": avg_vendors,
             "avg_fare": avg_fare,
             "avg_incentive": avg_inc,
+            "avg_surge": avg_surge,
         }
         DAILY_BREAKDOWN_CACHE[cache_k] = info_res
         agg_dict[d_key] = info_res
@@ -189,6 +203,7 @@ def compute_daily_breakdown(df: pd.DataFrame, all_dates: List[str], threshold: i
             "avg_vendors_per_biker": 0.0,
             "avg_fare": 0.0,
             "avg_incentive": 0.0,
+            "avg_surge": 0.0,
         })
         daily_stats.append({
             "date": d_str,
@@ -201,6 +216,7 @@ def compute_daily_breakdown(df: pd.DataFrame, all_dates: List[str], threshold: i
             "avg_vendors_per_biker": info.get("avg_vendors_per_biker", 0.0),
             "avg_fare": info.get("avg_fare", 0.0),
             "avg_incentive": info.get("avg_incentive", 0.0),
+            "avg_surge": info.get("avg_surge", 0.0),
         })
 
     return daily_stats
@@ -305,7 +321,8 @@ SELECT
     created_date,
     created_at,
     final_biker_fare,
-    incentive
+    incentive,
+    surge_amount
 FROM dwh_box.fact_ka
 WHERE city = '{clean_city}'
   AND status = '{status}'
@@ -347,7 +364,8 @@ SELECT
     created_date,
     created_at,
     final_biker_fare,
-    incentive
+    incentive,
+    surge_amount
 FROM dwh_box.fact_ka
 WHERE city = '{clean_city}'
   AND status = '{status}'
@@ -420,12 +438,14 @@ WHERE city = '{clean_city}'
             else:
                 raw_df["customer_id"] = customer_id
 
-        # Ensure final_biker_fare and incentive columns exist in raw_df
+        # Ensure final_biker_fare, incentive, and surge_amount columns exist in raw_df
         if len(raw_df) > 0:
             if "final_biker_fare" not in raw_df.columns:
                 raw_df["final_biker_fare"] = 0.0
             if "incentive" not in raw_df.columns:
                 raw_df["incentive"] = 0.0
+            if "surge_amount" not in raw_df.columns:
+                raw_df["surge_amount"] = 0.0
 
         # Partition returned rows into DAY_CACHE and file cache ONLY if use_cache
         if use_cache:
@@ -445,7 +465,7 @@ WHERE city = '{clean_city}'
                         "order_id", "vendor_id", "biker_id", "customer_id", "source_latitude", "source_longitude",
                         "destination_latitude", "destination_longitude",
                         "create_to_accept_contractual", "created_date", "created_at",
-                        "final_biker_fare", "incentive"
+                        "final_biker_fare", "incentive", "surge_amount"
                     ])
                     DAY_CACHE[(clean_city, status, customer_id, d)] = empty_df
                     save_df_to_file("orders", (clean_city, status, customer_id, d), empty_df)
@@ -488,7 +508,7 @@ WHERE city = '{clean_city}'
                 "order_id", "vendor_id", "biker_id", "customer_id", "source_latitude", "source_longitude",
                 "destination_latitude", "destination_longitude",
                 "create_to_accept_contractual", "created_date", "created_at",
-                "final_biker_fare", "incentive"
+                "final_biker_fare", "incentive", "surge_amount"
             ])
 
     # Compute daily breakdown across all target dates
@@ -587,6 +607,14 @@ def parse_csv_orders(csv_bytes: bytes) -> pd.DataFrame:
         if "incentive" not in df.columns:
             df["incentive"] = 0.0
 
+    if "surge_amount" not in df.columns:
+        for alias in ["surge", "biker_surge", "surge_val"]:
+            if alias in df.columns:
+                df["surge_amount"] = df[alias]
+                break
+        if "surge_amount" not in df.columns:
+            df["surge_amount"] = 0.0
+
     if "customer_id" in df.columns:
         df = df[df["customer_id"].astype(str).str.strip() == "2"].copy()
     else:
@@ -594,6 +622,7 @@ def parse_csv_orders(csv_bytes: bytes) -> pd.DataFrame:
 
     df["final_biker_fare"] = pd.to_numeric(df["final_biker_fare"], errors="coerce").fillna(0.0)
     df["incentive"] = pd.to_numeric(df["incentive"], errors="coerce").fillna(0.0)
+    df["surge_amount"] = pd.to_numeric(df["surge_amount"], errors="coerce").fillna(0.0)
 
     if "order_id" in df.columns:
         df = df.drop_duplicates(subset=["order_id"]).copy()

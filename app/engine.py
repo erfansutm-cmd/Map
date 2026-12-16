@@ -165,8 +165,22 @@ def prepare_base(df: pd.DataFrame, lat_col: str, lng_col: str, threshold: int, r
     else:
         inc = pd.Series(0.0, index=d.index)
 
+    # Surge extraction
+    surge_col = "surge_amount" if "surge_amount" in d.columns else None
+    if surge_col is None:
+        for c in ["surge", "biker_surge", "surge_val"]:
+            if c in d.columns:
+                surge_col = c
+                break
+
+    if surge_col:
+        surges = pd.to_numeric(d[surge_col], errors="coerce").fillna(0)
+    else:
+        surges = pd.Series(0.0, index=d.index)
+
     d["fare_val"] = fares
     d["inc_val"] = inc
+    d["surge_val"] = surges
 
     base = d.groupby("hex").agg(
         orders=("order_id", "nunique"),
@@ -175,6 +189,7 @@ def prepare_base(df: pd.DataFrame, lat_col: str, lng_col: str, threshold: int, r
         vsum=("value", "sum"),
         fare_sum=("fare_val", "sum"),
         inc_sum=("inc_val", "sum"),
+        surge_sum=("surge_val", "sum"),
     )
     return base
 
@@ -186,6 +201,7 @@ def rollup(base: pd.DataFrame, res: int, min_orders: int, res_max: int = 10) -> 
             columns=[
                 "hex", "orders", "with_value", "slow", "fast", "mean", "pct_slow",
                 "avg_fare", "total_fare", "avg_incentive", "total_incentive",
+                "avg_surge", "total_surge",
                 "reliable", "status"
             ]
         )
@@ -204,6 +220,8 @@ def rollup(base: pd.DataFrame, res: int, min_orders: int, res_max: int = 10) -> 
     g["total_fare"] = g["fare_sum"]
     g["avg_incentive"] = np.where(g["orders"] > 0, g["inc_sum"] / g["orders"], 0.0)
     g["total_incentive"] = g["inc_sum"]
+    g["avg_surge"] = np.where(g["orders"] > 0, g["surge_sum"] / g["orders"], 0.0)
+    g["total_surge"] = g["surge_sum"]
     g["reliable"] = g["orders"] >= min_orders
     g.index.name = "hex"
 
@@ -349,6 +367,8 @@ def hexes_to_dict(
         total_fare = round(float(row.total_fare), 0) if hasattr(row, "total_fare") else 0.0
         avg_inc = round(float(row.avg_incentive), 0) if hasattr(row, "avg_incentive") else 0.0
         total_inc = round(float(row.total_incentive), 0) if hasattr(row, "total_incentive") else 0.0
+        avg_surge = round(float(row.avg_surge), 0) if hasattr(row, "avg_surge") else 0.0
+        total_surge = round(float(row.total_surge), 0) if hasattr(row, "total_surge") else 0.0
 
         # Ramped Colors
         if reliable:
@@ -390,6 +410,8 @@ def hexes_to_dict(
             "total_fare": total_fare,
             "avg_incentive": avg_inc,
             "total_incentive": total_inc,
+            "avg_surge": avg_surge,
+            "total_surge": total_surge,
             "color": color_ha,        # Default to HA30
             "color_ha": color_ha,     # Color by HA30%
             "color_mean": color_mean, # Color by Mean duration
@@ -549,6 +571,18 @@ def analyze_city_orders(
     else:
         avg_city_inc = 0.0
 
+    surge_col = "surge_amount" if "surge_amount" in df.columns else None
+    if surge_col is None:
+        for c in ["surge", "biker_surge", "surge_val"]:
+            if c in df.columns:
+                surge_col = c
+                break
+    if surge_col:
+        surge_numeric = pd.to_numeric(df[surge_col], errors="coerce").dropna()
+        avg_city_surge = round(float(surge_numeric.mean()), 0) if len(surge_numeric) else 0.0
+    else:
+        avg_city_surge = 0.0
+
     return {
         "kpis": {
             "total_orders": total_orders,
@@ -566,6 +600,8 @@ def analyze_city_orders(
             "avg_biker_fare": avg_city_fare,
             "avg_fare": avg_city_fare,
             "avg_incentive": avg_city_inc,
+            "avg_surge": avg_city_surge,
+            "avg_surge_amount": avg_city_surge,
         },
         "center": [round(center_lat, 5), round(center_lng, 5)],
         "res_min": res_min,
