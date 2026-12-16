@@ -5,7 +5,7 @@
   <title>Fleet HexMap Analytics | H3 Fleet SLA Performance Engine</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="/static/css/app.css?v=2.6.0">
+  <link rel="stylesheet" href="/static/css/app.css?v={{ cache_bust|default('3.2.0') }}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -1780,7 +1780,7 @@
       <div class="init-section" style="margin-top:12px">
         <div class="init-section-title">
           <span>2. Select Analysis Period</span>
-          <span id="initPeriodDaysBadge" class="init-selection-badge">Pick date</span>
+          <span id="initPeriodDaysBadge" class="init-selection-badge">{{ def_badge|default("Last Week (7 Days)") }}</span>
         </div>
 
         <div class="init-cal-wrapper">
@@ -1807,7 +1807,7 @@
               <button type="button" id="initCalPrevMonth" class="cal-nav-btn" title="Previous Month">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>
               </button>
-              <div id="initCalMonthTitle" class="cal-month-title">October 2026</div>
+              <div id="initCalMonthTitle" class="cal-month-title">{{ def_month_title|default("Select Period") }}</div>
               <button type="button" id="initCalNextMonth" class="cal-nav-btn" title="Next Month">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
               </button>
@@ -1825,7 +1825,7 @@
 
             <!-- Clean Instruction / Selection State Indicator -->
             <div id="initCalSelectionHint" class="cal-selection-hint">
-              Click start date, then click end date
+              {{ def_hint|default("Selected: Last Week (7 Days)") }}
             </div>
           </div>
         </div>
@@ -2239,6 +2239,6 @@
   window.MAP_API_KEY = "{{ map_api_key }}";
   window.CARTO_TILE_URL = "{{ carto_tile_url }}";
 </script>
-<script src="/static/js/app.js?v=3.0.0"></script>
+<script src="/static/js/app.js?v={{ cache_bust|default('3.2.0') }}"></script>
 </body>
 </html>

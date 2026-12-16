@@ -7,6 +7,7 @@ import json
 import math
 import os
 import time
+from datetime import datetime, timedelta
 from typing import Optional, List, Dict, Any, Tuple
 import h3
 import numpy as np
@@ -89,6 +90,17 @@ MAX_ANALYSIS_CACHE_SIZE = 128
 async def index_view(request: Request):
     """Render the primary dashboard view."""
     carto_tile_url = settings.TILE_URL.replace("{key}", settings.MAP_API_KEY)
+
+    # Compute dynamic Last Week defaults (7 days ending yesterday)
+    today = datetime.now()
+    yesterday = today - timedelta(days=1)
+    week_ago = yesterday - timedelta(days=6)
+    def_start = week_ago.strftime("%Y-%m-%d")
+    def_end = yesterday.strftime("%Y-%m-%d")
+    month_title = yesterday.strftime("%B %Y")
+    badge_text = f"{week_ago.strftime('%b %d')} – {yesterday.strftime('%b %d')} (7 Days)"
+    selection_hint = f"Selected: {week_ago.strftime('%b %d')} – {yesterday.strftime('%b %d')}"
+
     return templates.TemplateResponse(
         request=request,
         name="index.html",
@@ -97,6 +109,12 @@ async def index_view(request: Request):
             "default_threshold": settings.DEFAULT_THRESHOLD,
             "map_api_key": settings.MAP_API_KEY,
             "carto_tile_url": carto_tile_url,
+            "def_start": def_start,
+            "def_end": def_end,
+            "def_month_title": month_title,
+            "def_badge": badge_text,
+            "def_hint": selection_hint,
+            "cache_bust": int(time.time()),
         },
     )
 

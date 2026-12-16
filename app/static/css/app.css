@@ -419,6 +419,25 @@ html, body {
   border-color: rgba(255, 255, 255, 0.25);
 }
 
+/* Button loading & spinning states */
+.btn-refresh-accent.btn-loading,
+.btn-cache-bypass.btn-loading,
+.btn-primary.btn-loading {
+  pointer-events: none !important;
+  opacity: 0.85 !important;
+  cursor: wait !important;
+}
+
+.btn-refresh-accent.btn-loading svg,
+.btn-cache-bypass.btn-loading svg,
+.btn-primary.btn-loading svg {
+  animation: spin 0.75s linear infinite !important;
+}
+
+.refresh-spin-icon {
+  transform-origin: center center;
+}
+
 /* Status Area */
 .date-shift-status-area {
   display: flex;
