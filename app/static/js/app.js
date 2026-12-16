@@ -3343,6 +3343,10 @@ function createTooltipContent(h) {
         <span style="color:#059669;font-weight:700">+${formatFareFull(h.avg_incentive || 0)} Rial</span>
       </div>
       <div style="display:flex;justify-content:space-between;margin:2px 0">
+        <span style="color:#64748b">Mean Surge:</span>
+        <span style="color:#d97706;font-weight:700">+${formatFareFull(h.avg_surge || 0)} Rial</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;margin:2px 0">
         <span style="color:#64748b">Mean Duration:</span>
         <span style="color:#0f172a;font-weight:600">${h.mean.toFixed(1)} min</span>
       </div>
@@ -3466,6 +3470,8 @@ function selectSingleHexagon(h, polygon) {
   if (inspFareEl) inspFareEl.textContent = formatFareFull(h.avg_fare);
   const inspIncEl = document.getElementById('inspIncentiveVal');
   if (inspIncEl) inspIncEl.textContent = `+${formatFareFull(h.avg_incentive || 0)} inc`;
+  const inspSurgeEl = document.getElementById('inspSurgeVal');
+  if (inspSurgeEl) inspSurgeEl.textContent = `+${formatFareFull(h.avg_surge || 0)} surge`;
 
   const sharePct = getHexSharePct(h);
   const inspShareEl = document.getElementById('inspSharePct');
@@ -3725,13 +3731,17 @@ function renderMergedSelection() {
 
   const totalFare = hexItems.reduce((acc, item) => acc + (item.h.total_fare || 0), 0);
   const totalInc = hexItems.reduce((acc, item) => acc + (item.h.total_incentive || 0), 0);
+  const totalSurge = hexItems.reduce((acc, item) => acc + (item.h.total_surge || 0), 0);
   const weightedFare = totalOrders > 0 ? (totalFare / totalOrders) : 0;
   const weightedInc = totalOrders > 0 ? (totalInc / totalOrders) : 0;
+  const weightedSurge = totalOrders > 0 ? (totalSurge / totalOrders) : 0;
 
   const mergedFareEl = document.getElementById('mergedFareVal');
   if (mergedFareEl) mergedFareEl.textContent = formatFareFull(weightedFare);
   const mergedIncEl = document.getElementById('mergedIncentiveVal');
   if (mergedIncEl) mergedIncEl.textContent = `+${formatFareFull(weightedInc)} inc`;
+  const mergedSurgeEl = document.getElementById('mergedSurgeVal');
+  if (mergedSurgeEl) mergedSurgeEl.textContent = `+${formatFareFull(weightedSurge)} surge`;
 
   const inputStartDate = document.getElementById('bikerExportStartDate');
   const inputEndDate = document.getElementById('bikerExportEndDate');
@@ -4875,6 +4885,7 @@ function generateKmlTwoLayers(hexItems, docTitle) {
   let vsum = 0;
   let totalFare = 0;
   let totalInc = 0;
+  let totalSurge = 0;
 
   const placemarksXml = hexItems.map(item => {
     const h = item.h || item;
@@ -4890,12 +4901,14 @@ function generateKmlTwoLayers(hexItems, docTitle) {
     const mean = typeof h.mean === 'number' ? h.mean : 0;
     const avgFare = h.avg_fare || 0;
     const avgInc = h.avg_incentive || 0;
+    const avgSurge = h.avg_surge || 0;
 
     totalOrders += orders;
     totalSlow += slow;
     vsum += mean * orders;
     totalFare += avgFare * orders;
     totalInc += avgInc * orders;
+    totalSurge += avgSurge * orders;
 
     const coordPairs = ring.map(pt => `${Number(pt[1]).toFixed(6)},${Number(pt[0]).toFixed(6)},0`);
     const first = ring[0];
@@ -4911,7 +4924,8 @@ function generateKmlTwoLayers(hexItems, docTitle) {
 
     const fareRow = avgFare > 0 ? `
     <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Biker Fare:</b></td><td style="padding:2px 0;font-weight:700;">${formatFareFull(avgFare)} Rial</td></tr>
-    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Incentive:</b></td><td style="padding:2px 0;color:#059669;font-weight:700;">+${formatFareFull(avgInc)} Rial</td></tr>` : '';
+    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Incentive:</b></td><td style="padding:2px 0;color:#059669;font-weight:700;">+${formatFareFull(avgInc)} Rial</td></tr>
+    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Surge:</b></td><td style="padding:2px 0;color:#d97706;font-weight:700;">+${formatFareFull(avgSurge)} Rial</td></tr>` : '';
 
     const descHtml = `<![CDATA[
 <div style="font-family:sans-serif;font-size:12px;line-height:1.5;">
@@ -4951,10 +4965,12 @@ function generateKmlTwoLayers(hexItems, docTitle) {
   const meanDur = totalOrders > 0 ? (vsum / totalOrders) : 0;
   const meanFare = totalOrders > 0 ? (totalFare / totalOrders) : 0;
   const meanInc = totalOrders > 0 ? (totalInc / totalOrders) : 0;
+  const meanSurge = totalOrders > 0 ? (totalSurge / totalOrders) : 0;
 
   const fareRowAgg = meanFare > 0 ? `
     <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Biker Fare:</b></td><td style="padding:2px 0;font-weight:700;">${formatFareFull(meanFare)} Rial</td></tr>
-    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Incentive:</b></td><td style="padding:2px 0;color:#059669;font-weight:700;">+${formatFareFull(meanInc)} Rial</td></tr>` : '';
+    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Incentive:</b></td><td style="padding:2px 0;color:#059669;font-weight:700;">+${formatFareFull(meanInc)} Rial</td></tr>
+    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Surge:</b></td><td style="padding:2px 0;color:#d97706;font-weight:700;">+${formatFareFull(meanSurge)} Rial</td></tr>` : '';
 
   const outerDesc = `<![CDATA[
 <div style="font-family:sans-serif;font-size:12px;line-height:1.5;">
@@ -5317,7 +5333,10 @@ function renderLabels() {
       } else if (state.cellLabelMode === 'ha_only' || radiusPx < 11) {
         htmlContent = `<span class="lbl-main-orders" style="font-size:${fontHaPx}px">${metricText}</span>`;
       } else {
-        const subText = (h.avg_incentive > 0) ? `+${formatFare(h.avg_incentive)}` : `${h.orders.toLocaleString()} ord`;
+        const subParts = [];
+        if (h.avg_incentive > 0) subParts.push(`+${formatFare(h.avg_incentive)} inc`);
+        if (h.avg_surge > 0) subParts.push(`+${formatFare(h.avg_surge)} srg`);
+        const subText = subParts.length > 0 ? subParts.join(' ') : `${h.orders.toLocaleString()} ord`;
         htmlContent = `
           <span class="lbl-main-orders" style="font-size:${fontHaPx}px">${metricText}</span>
           <span class="lbl-sub-metric" style="font-size:${fontSubPx}px">${subText}</span>
@@ -5441,8 +5460,8 @@ function updateLegend() {
     if (minEl) minEl.textContent = `${s.mmin.toFixed(0)} min (Fastest)`;
     if (maxEl) maxEl.textContent = `${s.mmax.toFixed(0)} min (Slowest)`;
   } else if (state.colorMetric === 'fare') {
-    titleEl.textContent = `Mean Biker Fare & Incentive`;
-    if (subEl) subEl.textContent = `Mean final biker fare and incentive per order in cell`;
+    titleEl.textContent = `Mean Biker Fare, Incentive & Surge`;
+    if (subEl) subEl.textContent = `Mean final biker fare, incentive & surge per order in cell`;
     if (minEl) minEl.textContent = `${formatFare(s.fmin || 0)} (Lowest)`;
     if (maxEl) maxEl.textContent = `${formatFare(s.fmax || 60000)} (Highest)`;
   } else {

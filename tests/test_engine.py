@@ -299,6 +299,15 @@ class TestEngine(unittest.TestCase):
         self.assertIn('id="kpiFareSurge"', html)
         self.assertIn('>Mean Surge</th>', html)
         self.assertIn('id="modalCityAvgSurge"', html)
+        self.assertIn('id="inspSurgeVal"', html)
+        self.assertIn('id="mergedSurgeVal"', html)
+
+        with open("app/static/js/app.js", "r", encoding="utf-8") as f:
+            js = f.read()
+        self.assertIn("Mean Surge:</span>", js)
+        self.assertIn("inspSurgeEl.textContent", js)
+        self.assertIn("mergedSurgeEl.textContent", js)
+        self.assertIn("srg", js)
 
 
 if __name__ == "__main__":
