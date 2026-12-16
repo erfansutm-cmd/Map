@@ -258,10 +258,13 @@ function initMap() {
 }
 
 function setupEventListeners() {
-  // DB status banner dismissal
+  // DB status banner dismissal & retry
   document.getElementById('btnDismissDbBanner')?.addEventListener('click', () => {
     const banner = document.getElementById('hexmapDbStatusBanner');
     if (banner) banner.style.display = 'none';
+  });
+  document.getElementById('btnRetryDbConnect')?.addEventListener('click', () => {
+    loadCityData(state.city, false, true);
   });
 
   // City search submit
@@ -2084,25 +2087,40 @@ async function loadCityData(city, isNewCity = false, forceRefresh = false, isSil
       clientDataCache.delete(oldestKey);
     }
 
+    // Hide any previous error banners
+    const banner = document.getElementById('hexmapDbStatusBanner');
+    if (banner) banner.style.display = 'none';
+    const initBanner = document.getElementById('initDbStatusBanner');
+    if (initBanner) initBanner.style.display = 'none';
+
     applyCityData(data, isNewCity);
   } catch (err) {
     if (err.name === 'AbortError') return;
     console.error('Error loading city data:', err);
 
-    // Show prominent database connection error banner
+    let msg = err.message || 'Connection failed';
+    if (msg.startsWith('Cannot connect to ClickHouse database: Cannot connect')) {
+      msg = msg.replace('Cannot connect to ClickHouse database: ', '');
+    }
+
+    // Show prominent database connection error banner on map
     const banner = document.getElementById('hexmapDbStatusBanner');
     const bannerTitle = document.getElementById('hexmapDbStatusTitle');
     const bannerDetail = document.getElementById('hexmapDbStatusDetail');
     if (banner) {
       banner.style.display = 'flex';
       if (bannerTitle) bannerTitle.textContent = 'Cannot Connect to Database';
-      if (bannerDetail) {
-        let msg = err.message || 'Connection failed';
-        if (msg.startsWith('Cannot connect to ClickHouse database: Cannot connect')) {
-          msg = msg.replace('Cannot connect to ClickHouse database: ', '');
-        }
-        bannerDetail.textContent = msg;
-      }
+      if (bannerDetail) bannerDetail.textContent = msg;
+    }
+
+    // Also update setup modal banner
+    const initBanner = document.getElementById('initDbStatusBanner');
+    const initTitle = document.getElementById('initDbStatusTitle');
+    const initDetail = document.getElementById('initDbStatusDetail');
+    if (initBanner) {
+      initBanner.style.display = 'block';
+      if (initTitle) initTitle.textContent = 'Cannot Connect to Database';
+      if (initDetail) initDetail.textContent = msg;
     }
 
     // Update Top Cache Status Pill to Error

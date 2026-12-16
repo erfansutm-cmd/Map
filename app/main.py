@@ -50,9 +50,14 @@ from app.file_cache import (
     save_df_to_file,
     load_df_from_file,
     clear_file_cache,
-    save_analysis_to_file,
-    load_analysis_from_file,
+    purge_simulated_files,
 )
+
+# Purge any legacy simulated or analysis files from disk on application startup
+try:
+    purge_simulated_files()
+except Exception:
+    pass
 
 app = FastAPI(
     title="Fleet HexMap Analytics",
@@ -149,14 +154,6 @@ def get_city_data(
                 ANALYSIS_JSON_CACHE.move_to_end(analysis_cache_key)
                 return Response(content=cached_json, media_type="application/json")
 
-            disk_analysis = load_analysis_from_file(analysis_cache_key)
-            if disk_analysis is not None:
-                json_str = json.dumps(disk_analysis)
-                ANALYSIS_JSON_CACHE[analysis_cache_key] = json_str
-                if len(ANALYSIS_JSON_CACHE) > MAX_ANALYSIS_CACHE_SIZE:
-                    ANALYSIS_JSON_CACHE.popitem(last=False)
-                return Response(content=json_str, media_type="application/json")
-
         try:
             df, data_source, daily_breakdown, all_dates = fetch_orders(
                 city=city,
@@ -210,12 +207,11 @@ def get_city_data(
         analysis["total_orders_in_shift"] = total_orders_in_shift
         analysis["total_orders_all_shifts"] = total_orders_all_shifts
 
-        # Pre-serialize to fast JSON string and save to memory and disk cache
+        # Pre-serialize to fast JSON string and save to in-memory LRU cache
         json_str = json.dumps(analysis)
         ANALYSIS_JSON_CACHE[analysis_cache_key] = json_str
         if len(ANALYSIS_JSON_CACHE) > MAX_ANALYSIS_CACHE_SIZE:
             ANALYSIS_JSON_CACHE.popitem(last=False)
-        save_analysis_to_file(analysis_cache_key, analysis)
 
         return Response(content=json_str, media_type="application/json")
     except HTTPException:

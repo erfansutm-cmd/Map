@@ -2,11 +2,12 @@
 Disk / File Cache Service.
 Persists partitioned daily DataFrames to disk (data/file_cache)
 to ensure 0ms cache hits across server restarts.
+Strictly purges and rejects any simulated/fallback data.
 """
 import os
 import hashlib
 import pickle
-from typing import Optional, Tuple, Dict, Any
+from typing import Optional, Tuple, Dict, Any, List
 import pandas as pd
 
 CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "file_cache")
@@ -16,6 +17,59 @@ def ensure_cache_dir() -> str:
     """Ensure cache directory exists."""
     os.makedirs(CACHE_DIR, exist_ok=True)
     return CACHE_DIR
+
+
+def purge_simulated_files() -> int:
+    """
+    Purge all legacy simulated, fallback, analysis, and corrupt pickle files from CACHE_DIR.
+    Ensures that no mock or synthetic data can ever persist across restarts.
+    """
+    count = 0
+    if not os.path.exists(CACHE_DIR):
+        return 0
+    for f in os.listdir(CACHE_DIR):
+        fp = os.path.join(CACHE_DIR, f)
+        if not os.path.isfile(fp):
+            continue
+        # Immediately delete any fallback, analysis, or temporary files
+        if f.startswith(("fallback_", "analysis_", "orders_")) or ".tmp_" in f:
+            try:
+                os.remove(fp)
+                count += 1
+            except Exception:
+                pass
+            continue
+
+        # Inspect any pickle file for simulated order IDs
+        if f.endswith(".pkl"):
+            try:
+                df = pd.read_pickle(fp)
+                is_sim = False
+                if df is None:
+                    is_sim = True
+                elif getattr(df, "attrs", {}).get("source") in ("simulated", "fallback", "mock"):
+                    is_sim = True
+                elif "order_id" in df.columns:
+                    first_ids = df["order_id"].astype(str).head(10).tolist()
+                    if any(str(oid).startswith(("sim_", "fallback_", "mock_")) for oid in first_ids):
+                        is_sim = True
+                if is_sim:
+                    os.remove(fp)
+                    count += 1
+            except Exception:
+                try:
+                    os.remove(fp)
+                    count += 1
+                except Exception:
+                    pass
+    return count
+
+
+# Auto-purge on module load
+try:
+    purge_simulated_files()
+except Exception:
+    pass
 
 
 def _cache_filename(namespace: str, key_tuple: Tuple) -> str:
@@ -31,6 +85,9 @@ def _cache_filename(namespace: str, key_tuple: Tuple) -> str:
 def save_df_to_file(namespace: str, key_tuple: Tuple, df: pd.DataFrame) -> bool:
     """Save a DataFrame to disk cache atomically."""
     if df is None:
+        return False
+    # Never save simulated data to disk
+    if getattr(df, "attrs", {}).get("source") in ("simulated", "fallback", "mock"):
         return False
     try:
         ensure_cache_dir()
@@ -60,14 +117,10 @@ def _get_key_candidates(key_tuple: Tuple) -> list[Tuple]:
 
 
 def load_df_from_file(namespace: str, key_tuple: Tuple) -> Optional[pd.DataFrame]:
-    """Load a DataFrame from disk cache if present and valid."""
-    candidate_namespaces = [namespace]
-    if namespace in ("clickhouse", "fallback", "orders"):
-        for ns in ("clickhouse", "fallback", "orders"):
-            if ns not in candidate_namespaces:
-                candidate_namespaces.append(ns)
-
-    key_candidates = _get_key_candidates(key_tuple) if namespace in ("clickhouse", "fallback", "orders") else [key_tuple]
+    """Load a DataFrame from disk cache if present and valid (never loads simulated/fallback)."""
+    # Only search real ClickHouse / orders namespace (never fallback)
+    candidate_namespaces = ["clickhouse"] if namespace == "clickhouse" else [namespace]
+    key_candidates = _get_key_candidates(key_tuple)
 
     for ns in candidate_namespaces:
         for k_tup in key_candidates:
@@ -76,9 +129,23 @@ def load_df_from_file(namespace: str, key_tuple: Tuple) -> Optional[pd.DataFrame
                 filepath = os.path.join(CACHE_DIR, filename)
                 if os.path.exists(filepath):
                     df = pd.read_pickle(filepath)
-                    if namespace in ("clickhouse", "fallback", "orders") and df is not None and len(df) > 0:
-                        # Invalidate and remove any legacy cache file lacking vendor_id, biker_id, created_at, or final_biker_fare
-                        # but only if it's a real order dataframe (has order_id)
+                    if df is not None and len(df) > 0:
+                        # Reject simulated data
+                        if getattr(df, "attrs", {}).get("source") in ("simulated", "fallback", "mock"):
+                            try:
+                                os.remove(filepath)
+                            except Exception:
+                                pass
+                            continue
+                        if "order_id" in df.columns:
+                            first_ids = df["order_id"].astype(str).head(10).tolist()
+                            if any(str(oid).startswith(("sim_", "fallback_", "mock_")) for oid in first_ids):
+                                try:
+                                    os.remove(filepath)
+                                except Exception:
+                                    pass
+                                continue
+
                         req_cols = ("vendor_id", "biker_id", "created_at", "final_biker_fare")
                         if any(c in df.columns for c in req_cols):
                             if "vendor_id" not in df.columns or "biker_id" not in df.columns or "created_at" not in df.columns or "final_biker_fare" not in df.columns:
