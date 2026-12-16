@@ -3344,7 +3344,7 @@ function createTooltipContent(h) {
       </div>
       <div style="display:flex;justify-content:space-between;margin:2px 0">
         <span style="color:#64748b">Mean Surge:</span>
-        <span style="color:#d97706;font-weight:700">+${formatFareFull(h.avg_surge || 0)} Rial</span>
+        <span style="color:#d97706;font-weight:700">${formatFareFull(h.avg_surge || 0)} Rial</span>
       </div>
       <div style="display:flex;justify-content:space-between;margin:2px 0">
         <span style="color:#64748b">Mean Duration:</span>
@@ -3471,7 +3471,7 @@ function selectSingleHexagon(h, polygon) {
   const inspIncEl = document.getElementById('inspIncentiveVal');
   if (inspIncEl) inspIncEl.textContent = `+${formatFareFull(h.avg_incentive || 0)} inc`;
   const inspSurgeEl = document.getElementById('inspSurgeVal');
-  if (inspSurgeEl) inspSurgeEl.textContent = `+${formatFareFull(h.avg_surge || 0)} surge`;
+  if (inspSurgeEl) inspSurgeEl.textContent = `${formatFareFull(h.avg_surge || 0)} surge`;
 
   const sharePct = getHexSharePct(h);
   const inspShareEl = document.getElementById('inspSharePct');
@@ -3741,7 +3741,7 @@ function renderMergedSelection() {
   const mergedIncEl = document.getElementById('mergedIncentiveVal');
   if (mergedIncEl) mergedIncEl.textContent = `+${formatFareFull(weightedInc)} inc`;
   const mergedSurgeEl = document.getElementById('mergedSurgeVal');
-  if (mergedSurgeEl) mergedSurgeEl.textContent = `+${formatFareFull(weightedSurge)} surge`;
+  if (mergedSurgeEl) mergedSurgeEl.textContent = `${formatFareFull(weightedSurge)} surge`;
 
   const inputStartDate = document.getElementById('bikerExportStartDate');
   const inputEndDate = document.getElementById('bikerExportEndDate');
@@ -4925,7 +4925,7 @@ function generateKmlTwoLayers(hexItems, docTitle) {
     const fareRow = avgFare > 0 ? `
     <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Biker Fare:</b></td><td style="padding:2px 0;font-weight:700;">${formatFareFull(avgFare)} Rial</td></tr>
     <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Incentive:</b></td><td style="padding:2px 0;color:#059669;font-weight:700;">+${formatFareFull(avgInc)} Rial</td></tr>
-    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Surge:</b></td><td style="padding:2px 0;color:#d97706;font-weight:700;">+${formatFareFull(avgSurge)} Rial</td></tr>` : '';
+    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Surge:</b></td><td style="padding:2px 0;color:#d97706;font-weight:700;">${formatFareFull(avgSurge)} Rial</td></tr>` : '';
 
     const descHtml = `<![CDATA[
 <div style="font-family:sans-serif;font-size:12px;line-height:1.5;">
@@ -4970,7 +4970,7 @@ function generateKmlTwoLayers(hexItems, docTitle) {
   const fareRowAgg = meanFare > 0 ? `
     <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Biker Fare:</b></td><td style="padding:2px 0;font-weight:700;">${formatFareFull(meanFare)} Rial</td></tr>
     <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Incentive:</b></td><td style="padding:2px 0;color:#059669;font-weight:700;">+${formatFareFull(meanInc)} Rial</td></tr>
-    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Surge:</b></td><td style="padding:2px 0;color:#d97706;font-weight:700;">+${formatFareFull(meanSurge)} Rial</td></tr>` : '';
+    <tr><td style="padding:2px 6px 2px 0;color:#64748b;"><b>Mean Surge:</b></td><td style="padding:2px 0;color:#d97706;font-weight:700;">${formatFareFull(meanSurge)} Rial</td></tr>` : '';
 
   const outerDesc = `<![CDATA[
 <div style="font-family:sans-serif;font-size:12px;line-height:1.5;">
@@ -5335,8 +5335,8 @@ function renderLabels() {
       } else {
         const subParts = [];
         if (h.avg_incentive > 0) subParts.push(`+${formatFare(h.avg_incentive)} inc`);
-        if (h.avg_surge > 0) subParts.push(`+${formatFare(h.avg_surge)} srg`);
-        const subText = subParts.length > 0 ? subParts.join(' ') : `${h.orders.toLocaleString()} ord`;
+        if (h.avg_surge > 0) subParts.push(`${formatFare(h.avg_surge)} srg`);
+        const subText = subParts.length > 0 ? subParts.join(' , ') : `${h.orders.toLocaleString()} ord`;
         htmlContent = `
           <span class="lbl-main-orders" style="font-size:${fontHaPx}px">${metricText}</span>
           <span class="lbl-sub-metric" style="font-size:${fontSubPx}px">${subText}</span>
@@ -5671,7 +5671,7 @@ function openCityModal() {
       const fareStr = d.avg_fare ? `${formatFareFull(d.avg_fare)}` : '-';
       const incStr = d.avg_incentive ? `+${formatFareFull(d.avg_incentive)}` : '-';
       const rawSurge = d.avg_surge !== undefined ? d.avg_surge : 0;
-      const surgeStr = rawSurge ? `+${formatFareFull(rawSurge)}` : '-';
+      const surgeStr = rawSurge ? `${formatFareFull(rawSurge)}` : '-';
       return `
         <tr style="${rowStyle};border-bottom:1px solid #f1f5f9">
           <td style="padding:5px 8px;font-weight:600">${d.label} ${isSelected ? '' : '<span style="font-size:9px;color:#94a3b8">(excluded)</span>'}</td>
