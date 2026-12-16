@@ -36,5 +36,5 @@ networks:
     ipam:
       driver: default
       config:
-        - subnet: ${DOCKER_SUBNET:-192.168.244.0/24}
+        - subnet: ${DOCKER_SUBNET:-192.168.246.0/24}
 
