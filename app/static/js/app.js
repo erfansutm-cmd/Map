@@ -5,13 +5,37 @@
  * and calendar period selection.
  */
 
+// Compute relative dynamic date ranges ending yesterday
+function getRelativeDateRange(daysCount) {
+  // End date is yesterday
+  const end = new Date();
+  end.setDate(end.getDate() - 1);
+  const start = new Date(end);
+  start.setDate(start.getDate() - (daysCount - 1));
+
+  const toYMD = (d) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  return {
+    start: toYMD(start),
+    end: toYMD(end)
+  };
+}
+
+// Default initial period: Last Week (7 days ending yesterday)
+const defaultInitialRange = getRelativeDateRange(7);
+
 // Application State
 const state = {
   city: 'isfahan',
   status: 'DELIVERED',
   customerId: 2,
-  startDate: '2026-10-22',
-  endDate: '2026-11-05',
+  startDate: defaultInitialRange.start,
+  endDate: defaultInitialRange.end,
   threshold: 30,
   minOrders: 5,
   currentLayer: 'source',     // 'source' or 'destination'
@@ -38,8 +62,8 @@ const state = {
   isUpdatingDays: false,      // Guard flag while days update is in progress
   shift: 'all',               // Active pricing shift (Tehran time)
   stagedShift: 'all',         // Pending shift choice before Refresh is clicked
-  stagedStartDate: '2026-10-22',
-  stagedEndDate: '2026-11-05',
+  stagedStartDate: defaultInitialRange.start,
+  stagedEndDate: defaultInitialRange.end,
   hasPendingChanges: false,   // True when user picked a new date or shift without clicking Refresh
   bikerExportToggle: 'less',  // 'less' or 'more' (default on less)
   bikerPreviewRecords: [],    // Live cached records for biker preview table
@@ -801,8 +825,8 @@ function setupEventListeners() {
     state.threshold = parseInt(document.getElementById('inputThreshold').value, 10) || 30;
     state.minOrders = parseInt(document.getElementById('inputMinOrders').value, 10) || 5;
     state.customerId = parseInt(document.getElementById('inputCustomerId').value, 10) || 2;
-    state.startDate = document.getElementById('inputStartDate').value || '2026-10-22';
-    state.endDate = document.getElementById('inputEndDate').value || '2026-11-05';
+    state.startDate = document.getElementById('inputStartDate').value || defaultInitialRange.start;
+    state.endDate = document.getElementById('inputEndDate').value || defaultInitialRange.end;
     state.selectedDates = [];
     document.getElementById('filterModal').classList.remove('open');
     updateCalendarTriggerLabel();
@@ -990,27 +1014,6 @@ function formatDateReadable(dateStr) {
   return `${monthName} ${parseInt(parts[2], 10)}`;
 }
 
-// Compute relative dynamic date ranges ending yesterday
-function getRelativeDateRange(daysCount) {
-  // End date is yesterday
-  const end = new Date();
-  end.setDate(end.getDate() - 1);
-  const start = new Date(end);
-  start.setDate(start.getDate() - (daysCount - 1));
-
-  const toYMD = (d) => {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  };
-
-  return {
-    start: toYMD(start),
-    end: toYMD(end)
-  };
-}
-
 function updateCalendarTriggerLabel(sDate, eDate) {
   const lbl = document.getElementById('calendarTriggerLabel');
   const badge = document.getElementById('datePeriodBadge');
@@ -1041,21 +1044,22 @@ function updateCalendarTriggerLabel(sDate, eDate) {
 }
 
 // Interactive Visual Calendar & Cache State
+const defaultCalRangeParts = defaultInitialRange.end.split('-');
 const calState = {
-  viewYear: 2026,
-  viewMonth: 9, // 0-indexed (9 = October)
-  startDate: '2026-10-22',
-  endDate: '2026-11-05',
+  viewYear: parseInt(defaultCalRangeParts[0], 10),
+  viewMonth: parseInt(defaultCalRangeParts[1], 10) - 1,
+  startDate: defaultInitialRange.start,
+  endDate: defaultInitialRange.end,
   pickingState: 'none', // 'none' or 'picking_end'
   hoverDate: null
 };
 
-// Initial Modal Calendar State
+// Initial Modal Calendar State (Defaults to Last Week: 7 days ending yesterday)
 const initCalState = {
-  viewYear: 2026,
-  viewMonth: 9, // 0-indexed (9 = October)
-  startDate: '2026-10-22',
-  endDate: '2026-11-05',
+  viewYear: parseInt(defaultCalRangeParts[0], 10),
+  viewMonth: parseInt(defaultCalRangeParts[1], 10) - 1,
+  startDate: defaultInitialRange.start,
+  endDate: defaultInitialRange.end,
   pickingState: 'none', // 'none' or 'picking_end'
   hoverDate: null
 };
@@ -1391,14 +1395,29 @@ function initSessionDialog() {
     });
   });
 
+  // Default to Last Week (7 days ending yesterday)
+  const defaultLastWeek = getRelativeDateRange(7);
+  initCalState.startDate = defaultLastWeek.start;
+  initCalState.endDate = defaultLastWeek.end;
+  initCalState.pickingState = 'none';
+  initCalState.hoverDate = null;
+  const initEndParts = defaultLastWeek.end.split('-');
+  initCalState.viewYear = parseInt(initEndParts[0], 10);
+  initCalState.viewMonth = parseInt(initEndParts[1], 10) - 1;
+
+  presetButtons.forEach(b => {
+    b.classList.toggle('active', b.dataset.preset === 'last_week');
+  });
+
   // Render initial calendar
   renderInitCalendarGrid();
 
   // Form submit -> Load data & open map
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    const s = initCalState.startDate || '2026-10-22';
-    const end = initCalState.endDate || initCalState.startDate || '2026-11-05';
+    const defaultRng = getRelativeDateRange(7);
+    const s = initCalState.startDate || defaultRng.start;
+    const end = initCalState.endDate || initCalState.startDate || defaultRng.end;
     const minD = s < end ? s : end;
     const maxD = s < end ? end : s;
 
@@ -1441,7 +1460,8 @@ function initSessionDialog() {
       modal.classList.remove('open');
       const targetCity = (currentChosenCity || state.city || 'isfahan').trim();
       state.city = targetCity;
-      const targetDate = initCalState.endDate || initCalState.startDate || state.endDate || '2026-11-05';
+      const defaultRng = getRelativeDateRange(7);
+      const targetDate = initCalState.endDate || initCalState.startDate || state.endDate || defaultRng.end;
 
       const cityInp = document.getElementById('cityInput');
       if (cityInp) cityInp.value = targetCity;
@@ -1463,16 +1483,30 @@ function initSessionDialog() {
     btnOpenModal.addEventListener('click', (e) => {
       e.preventDefault();
       // Sync dialog with current state before opening
-      initCalState.startDate = state.startDate || '2026-10-22';
-      initCalState.endDate = state.endDate || '2026-11-05';
+      const defaultRng = getRelativeDateRange(7);
+      initCalState.startDate = state.startDate || defaultRng.start;
+      initCalState.endDate = state.endDate || defaultRng.end;
       initCalState.pickingState = 'none';
       initCalState.hoverDate = null;
-      if (state.startDate) {
-        const parts = state.startDate.split('-');
+      if (initCalState.startDate) {
+        const parts = (initCalState.endDate || initCalState.startDate).split('-');
         initCalState.viewYear = parseInt(parts[0], 10);
         initCalState.viewMonth = parseInt(parts[1], 10) - 1;
       }
       renderInitCalendarGrid();
+
+      presetButtons.forEach(b => {
+        let isMatch = false;
+        if (b.dataset.single === 'yesterday') {
+          const yRng = getRelativeDateRange(1);
+          isMatch = (initCalState.startDate === yRng.start && initCalState.endDate === yRng.end);
+        } else if (b.dataset.relative) {
+          const days = parseInt(b.dataset.relative, 10);
+          const rng = getRelativeDateRange(days);
+          isMatch = (initCalState.startDate === rng.start && initCalState.endDate === rng.end);
+        }
+        b.classList.toggle('active', isMatch);
+      });
 
       let matched = false;
       cityButtons.forEach(b => {
@@ -1503,6 +1537,8 @@ function initSessionDialog() {
       setTimeout(() => { if (map) map.invalidateSize(); }, 60);
       setTimeout(() => { if (map) map.invalidateSize(); }, 350);
       if (!state.data) {
+        state.startDate = initCalState.startDate;
+        state.endDate = initCalState.endDate;
         loadCityData(state.city || 'isfahan', true);
       }
     });
@@ -1512,11 +1548,17 @@ function initSessionDialog() {
 function initCalendarUI() {
   calState.startDate = state.startDate;
   calState.endDate = state.endDate;
-  if (state.startDate) {
-    const parts = state.startDate.split('-');
+  if (state.endDate || state.startDate) {
+    const parts = (state.endDate || state.startDate).split('-');
     calState.viewYear = parseInt(parts[0], 10);
     calState.viewMonth = parseInt(parts[1], 10) - 1;
   }
+  const inpStart = document.getElementById('inputStartDate');
+  if (inpStart) inpStart.value = state.startDate;
+  const inpEnd = document.getElementById('inputEndDate');
+  if (inpEnd) inpEnd.value = state.endDate;
+
+  updateCalendarTriggerLabel();
 
   const prevBtn = document.getElementById('calPrevMonth');
   const nextBtn = document.getElementById('calNextMonth');
