@@ -203,9 +203,9 @@ class TestPricingShifts(unittest.TestCase):
         self.assertIn('id="slicerShiftsRow"', html)
         self.assertIn('id="slicerDaysRow"', html)
         self.assertIn('id="btnShiftSelectAll"', html)
-        self.assertIn('id="btnShiftDeselectAll"', html)
+        self.assertNotIn('id="btnShiftDeselectAll"', html)
         self.assertIn('id="btnDaySelectAll"', html)
-        self.assertIn('id="btnDayDeselectAll"', html)
+        self.assertNotIn('id="btnDayDeselectAll"', html)
 
         with open("app/static/css/app.css", "r", encoding="utf-8") as f:
             css = f.read()

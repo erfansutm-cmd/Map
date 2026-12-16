@@ -3096,13 +3096,6 @@ function setupBottomSlicerDrawer() {
     triggerFastSlicerUpdate();
   });
 
-  document.getElementById('btnShiftDeselectAll')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    shiftSlicerState.selectedShifts.clear();
-    renderShiftSlicerUI();
-    triggerFastSlicerUpdate();
-  });
-
   document.getElementById('btnShiftPresetPeaks')?.addEventListener('click', (e) => {
     e.stopPropagation();
     shiftSlicerState.selectedShifts = new Set(['shift_3', 'shift_6']);
@@ -3137,14 +3130,6 @@ function setupBottomSlicerDrawer() {
   document.getElementById('btnDaySelectAll')?.addEventListener('click', (e) => {
     e.stopPropagation();
     daySlicerState.selectedDays = new Set(state.allDates || []);
-    syncDaySlicerActiveClasses();
-    syncDayPillsActiveClasses();
-    triggerFastSlicerUpdate();
-  });
-
-  document.getElementById('btnDayDeselectAll')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    daySlicerState.selectedDays.clear();
     syncDaySlicerActiveClasses();
     syncDayPillsActiveClasses();
     triggerFastSlicerUpdate();

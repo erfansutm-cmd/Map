@@ -2533,21 +2533,6 @@ body.map-only-mode .btn-exit-map-only {
   box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
 }
 
-.btn-slicer-action#btnShiftDeselectAll,
-.btn-slicer-action#btnDayDeselectAll {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(255, 255, 255, 0.1);
-  color: #94a3b8;
-}
-
-.btn-slicer-action#btnShiftDeselectAll:hover,
-.btn-slicer-action#btnDayDeselectAll:hover {
-  background: rgba(239, 68, 68, 0.15);
-  border-color: rgba(239, 68, 68, 0.4);
-  color: #fca5a5;
-  box-shadow: 0 0 10px rgba(239, 68, 68, 0.25);
-}
-
 .btn-slicer-action.preset-peaks {
   background: rgba(245, 158, 11, 0.14);
   border-color: rgba(245, 158, 11, 0.35);
