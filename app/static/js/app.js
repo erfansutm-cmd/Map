@@ -625,35 +625,6 @@ function setupEventListeners() {
       setDaysUpdating(true, 'Refreshing ClickHouse data...');
 
       try {
-        clientDataCache.clear();
-        await loadCityData(state.city, false, true);
-      } finally {
-        btnRefresh.classList.remove('btn-loading');
-        btnRefresh.disabled = false;
-        if (label) label.textContent = origText;
-        setDaysUpdating(false);
-      }
-    });
-  }
-
-  // Bypass cache button (forces fresh query without reading from cache)
-  const btnBypass = document.getElementById('btnForceCacheBust');
-  if (btnBypass) {
-    btnBypass.addEventListener('click', async () => {
-      state.startDate = state.stagedStartDate || state.startDate;
-      state.endDate = state.stagedEndDate || state.endDate;
-      state.shift = state.stagedShift !== undefined ? state.stagedShift : (state.shift || 'all');
-      state.selectedDates = null;
-      setPendingChanges(false);
-
-      btnBypass.classList.add('btn-loading');
-      btnBypass.disabled = true;
-      const spanEl = btnBypass.querySelector('span');
-      const origText = spanEl ? spanEl.textContent : 'Bypass Cache';
-      if (spanEl) spanEl.textContent = 'Bypassing...';
-      setDaysUpdating(true, 'Bypassing cache & querying ClickHouse...');
-
-      try {
         try {
           await fetch('/api/cache/clear', { method: 'POST' });
         } catch (e) {
@@ -662,9 +633,9 @@ function setupEventListeners() {
         clientDataCache.clear();
         await loadCityData(state.city, false, true);
       } finally {
-        btnBypass.classList.remove('btn-loading');
-        btnBypass.disabled = false;
-        if (spanEl) spanEl.textContent = origText;
+        btnRefresh.classList.remove('btn-loading');
+        btnRefresh.disabled = false;
+        if (label) label.textContent = origText;
         setDaysUpdating(false);
       }
     });
