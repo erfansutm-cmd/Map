@@ -45,6 +45,7 @@ from app.shifts import (
     normalize_shifts,
     get_available_shifts,
     filter_orders_by_shift,
+    assign_shift_column,
     PRICING_SHIFTS,
 )
 from app.file_cache import (
@@ -81,9 +82,149 @@ app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), na
 templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 
 # Server-side LRU cache for multi-resolution H3 analysis responses (JSON strings)
-# Key: (city_key, status, customer_id, threshold, min_orders, res_min, res_max, dates_tuple)
+# Key: (city_key, status, customer_id, threshold, min_orders, res_min, res_max, dates_tuple, canonical_shifts_key)
 ANALYSIS_JSON_CACHE: OrderedDict = OrderedDict()
-MAX_ANALYSIS_CACHE_SIZE = 128
+MAX_ANALYSIS_CACHE_SIZE = 512
+
+
+def prewarm_slices_cache(
+    df: pd.DataFrame,
+    city_key: str,
+    city_meta: Dict[str, Any],
+    status: str,
+    customer_id: int,
+    threshold: int,
+    min_orders: int,
+    res_min: int,
+    res_max: int,
+    active_dates_tuple: tuple,
+    all_dates: List[str],
+    data_source: str,
+):
+    """
+    Precompute and store analysis JSON for individual shifts and dates into ANALYSIS_JSON_CACHE
+    so subsequent shift switches and date selections return instantly in 0ms without re-analyzing.
+    """
+    if df is None or len(df) == 0:
+        return
+
+    # Assign shift_id once on the full dataframe
+    assign_shift_column(df)
+    total_orders_all = len(df)
+
+    # 1. Prewarm all 7 individual shifts + common presets
+    target_shifts = [
+        "shift_1", "shift_2", "shift_3", "shift_4", "shift_5", "shift_6", "shift_7",
+        "shift_3,shift_6", "shift_2,shift_3,shift_4,shift_5", "shift_1,shift_7"
+    ]
+
+    for s_input in target_shifts:
+        c_shifts = normalize_shifts(s_input)
+        c_key = ",".join(c_shifts)
+        cache_key = (
+            city_key,
+            status,
+            customer_id,
+            threshold,
+            min_orders,
+            res_min,
+            res_max,
+            active_dates_tuple,
+            c_key,
+        )
+        if cache_key in ANALYSIS_JSON_CACHE:
+            continue
+
+        sub_df = filter_orders_by_shift(df, c_shifts)
+        sub_daily = compute_daily_breakdown(sub_df, all_dates, threshold)
+        analysis = analyze_city_orders(
+            df=sub_df,
+            threshold=threshold,
+            min_orders=min_orders,
+            res_min=res_min,
+            res_max=res_max,
+            res_default=settings.RES_DEFAULT,
+            low_q=settings.LOW_Q,
+            high_q=settings.HIGH_Q,
+        )
+        analysis["city"] = city_meta
+        analysis["data_source"] = data_source
+        analysis["cache_info"] = {
+            "source_label": data_source,
+            "is_cached": True,
+            "total_days": len(all_dates),
+            "refreshed": False,
+        }
+        analysis["daily_stats"] = sub_daily
+        analysis["all_dates"] = all_dates
+        analysis["selected_dates"] = list(active_dates_tuple)
+        analysis["map_api_key"] = settings.MAP_API_KEY
+        analysis["tile_url"] = settings.TILE_URL.replace("{key}", settings.MAP_API_KEY)
+        analysis["shift"] = get_shift_info(c_shifts)
+        analysis["available_shifts"] = get_available_shifts()
+        analysis["total_orders_in_shift"] = len(sub_df)
+        analysis["total_orders_all_shifts"] = total_orders_all
+
+        json_str = json.dumps(analysis)
+        ANALYSIS_JSON_CACHE[cache_key] = json_str
+        if len(ANALYSIS_JSON_CACHE) > MAX_ANALYSIS_CACHE_SIZE:
+            ANALYSIS_JSON_CACHE.popitem(last=False)
+
+    # 2. Prewarm single days for the full day range
+    if "created_date" in df.columns and len(active_dates_tuple) > 1:
+        for d in all_dates:
+            d_tuple = (d,)
+            day_cache_key = (
+                city_key,
+                status,
+                customer_id,
+                threshold,
+                min_orders,
+                res_min,
+                res_max,
+                d_tuple,
+                "all",
+            )
+            if day_cache_key in ANALYSIS_JSON_CACHE:
+                continue
+
+            day_df = df[df["created_date"] == d].copy()
+            if len(day_df) == 0:
+                continue
+
+            day_daily = compute_daily_breakdown(day_df, [d], threshold)
+            analysis = analyze_city_orders(
+                df=day_df,
+                threshold=threshold,
+                min_orders=min_orders,
+                res_min=res_min,
+                res_max=res_max,
+                res_default=settings.RES_DEFAULT,
+                low_q=settings.LOW_Q,
+                high_q=settings.HIGH_Q,
+            )
+            analysis["city"] = city_meta
+            analysis["data_source"] = data_source
+            analysis["cache_info"] = {
+                "source_label": data_source,
+                "is_cached": True,
+                "total_days": len(all_dates),
+                "refreshed": False,
+            }
+            analysis["daily_stats"] = day_daily
+            analysis["all_dates"] = all_dates
+            analysis["selected_dates"] = [d]
+            analysis["map_api_key"] = settings.MAP_API_KEY
+            analysis["tile_url"] = settings.TILE_URL.replace("{key}", settings.MAP_API_KEY)
+            analysis["shift"] = get_shift_info("all")
+            analysis["available_shifts"] = get_available_shifts()
+            analysis["total_orders_in_shift"] = len(day_df)
+            analysis["total_orders_all_shifts"] = len(day_df)
+
+            json_str = json.dumps(analysis)
+            ANALYSIS_JSON_CACHE[day_cache_key] = json_str
+            if len(ANALYSIS_JSON_CACHE) > MAX_ANALYSIS_CACHE_SIZE:
+                ANALYSIS_JSON_CACHE.popitem(last=False)
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -190,6 +331,8 @@ def get_city_data(
             )
 
         total_orders_all_shifts = len(df)
+        full_df = df.copy()
+
         if canonical_shifts != ["all"]:
             df = filter_orders_by_shift(df, canonical_shifts)
             daily_breakdown = compute_daily_breakdown(df, all_dates, threshold)
@@ -224,12 +367,33 @@ def get_city_data(
         analysis["available_shifts"] = get_available_shifts()
         analysis["total_orders_in_shift"] = total_orders_in_shift
         analysis["total_orders_all_shifts"] = total_orders_all_shifts
+        analysis["prewarmed_shifts"] = [
+            "shift_1", "shift_2", "shift_3", "shift_4", "shift_5", "shift_6", "shift_7",
+            "shift_3,shift_6", "shift_2,shift_3,shift_4,shift_5", "shift_1,shift_7"
+        ]
 
         # Pre-serialize to fast JSON string and save to in-memory LRU cache
         json_str = json.dumps(analysis)
         ANALYSIS_JSON_CACHE[analysis_cache_key] = json_str
         if len(ANALYSIS_JSON_CACHE) > MAX_ANALYSIS_CACHE_SIZE:
             ANALYSIS_JSON_CACHE.popitem(last=False)
+
+        # Prewarm shift and date slices cache for instant 0ms switching during initial load
+        if canonical_shifts == ["all"] and len(full_df) > 0:
+            prewarm_slices_cache(
+                df=full_df,
+                city_key=city_key,
+                city_meta=city_meta,
+                status=status,
+                customer_id=customer_id,
+                threshold=threshold,
+                min_orders=min_orders,
+                res_min=res_min,
+                res_max=res_max,
+                active_dates_tuple=active_dates_tuple,
+                all_dates=all_dates,
+                data_source=data_source,
+            )
 
         return Response(content=json_str, media_type="application/json")
     except HTTPException:

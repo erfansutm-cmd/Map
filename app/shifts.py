@@ -16,6 +16,7 @@ or all shifts together.
 """
 
 from typing import Any, Dict, List, Optional, Union
+import numpy as np
 import pandas as pd
 
 PRICING_SHIFTS: Dict[str, Dict[str, Any]] = {
@@ -232,6 +233,42 @@ def get_available_shifts() -> List[Dict[str, Any]]:
     return SHIFT_LIST
 
 
+def assign_shift_column(df: pd.DataFrame) -> pd.DataFrame:
+    """Assign canonical shift_id ('shift_1'..'shift_7') to each order using fast vectorized hour lookup."""
+    if df is None or len(df) == 0:
+        return df
+    if "shift_id" in df.columns:
+        return df
+
+    time_col = None
+    for col in ["created_at", "timestamp", "datetime", "order_created_at", "create_time"]:
+        if col in df.columns:
+            time_col = col
+            break
+
+    if not time_col:
+        return df
+
+    try:
+        raw_str = df[time_col].astype(str)
+        hours_str = raw_str.str.extract(r"(\d{2}):")[0]
+        hours = pd.to_numeric(hours_str, errors="coerce").fillna(0).astype(int)
+
+        conds = [
+            hours <= 8,   # shift_1: 00:00 - 08:59
+            hours <= 11,  # shift_2: 09:00 - 11:59
+            hours <= 14,  # shift_3: 12:00 - 14:59
+            hours <= 16,  # shift_4: 15:00 - 16:59
+            hours <= 18,  # shift_5: 17:00 - 18:59
+            hours <= 21,  # shift_6: 19:00 - 21:59
+        ]
+        choices = ["shift_1", "shift_2", "shift_3", "shift_4", "shift_5", "shift_6"]
+        df["shift_id"] = np.select(conds, choices, default="shift_7")
+    except Exception:
+        pass
+    return df
+
+
 def filter_orders_by_shift(df: pd.DataFrame, shift_input: Optional[Union[str, List[str], Any]]) -> pd.DataFrame:
     """
     Filter DataFrame orders by their created_at timestamp based on Tehran time.
@@ -244,26 +281,32 @@ def filter_orders_by_shift(df: pd.DataFrame, shift_input: Optional[Union[str, Li
     if not shifts or shifts == ["all"] or len(shifts) >= 7:
         return df
 
-    # Locate timestamp column
-    time_col = None
-    for col in ["created_at", "timestamp", "datetime", "order_created_at", "create_time"]:
-        if col in df.columns:
-            time_col = col
-            break
+    # Use fast vectorized shift_id if available or assignable
+    if "shift_id" not in df.columns:
+        assign_shift_column(df)
 
-    if not time_col:
-        return df
+    if "shift_id" in df.columns:
+        mask = df["shift_id"].isin(shifts)
+    else:
+        # Fallback to string time comparison if shift_id column assignment was not possible
+        time_col = None
+        for col in ["created_at", "timestamp", "datetime", "order_created_at", "create_time"]:
+            if col in df.columns:
+                time_col = col
+                break
 
-    # Extract HH:MM:SS format
-    raw_str = df[time_col].astype(str)
-    times = raw_str.str.extract(r"(\d{2}:\d{2}:\d{2})")[0]
-    fallback_times = raw_str.str.extract(r"(\d{2}:\d{2})")[0] + ":00"
-    times = times.fillna(fallback_times)
+        if not time_col:
+            return df
 
-    mask = pd.Series(False, index=df.index)
-    for s_id in shifts:
-        s_info = PRICING_SHIFTS[s_id]
-        mask |= (times >= s_info["start"]) & (times <= s_info["end"])
+        raw_str = df[time_col].astype(str)
+        times = raw_str.str.extract(r"(\d{2}:\d{2}:\d{2})")[0]
+        fallback_times = raw_str.str.extract(r"(\d{2}:\d{2})")[0] + ":00"
+        times = times.fillna(fallback_times)
+
+        mask = pd.Series(False, index=df.index)
+        for s_id in shifts:
+            s_info = PRICING_SHIFTS[s_id]
+            mask |= (times >= s_info["start"]) & (times <= s_info["end"])
 
     filtered = df[mask].copy()
 

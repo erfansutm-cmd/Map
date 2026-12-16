@@ -16,6 +16,21 @@ YELLOW = (241, 196, 15)   # Mid breach / moderate duration
 RED = (231, 76, 60)       # High breach / severe delay
 GREY = (148, 163, 184)    # Slate grey for low-sample / unreliable (< MIN_ORDERS)
 
+_CELL_GEOMETRY_CACHE: Dict[str, Tuple[List[float], List[List[float]]]] = {}
+
+
+def get_cell_geometry(cell: str) -> Tuple[List[float], List[List[float]]]:
+    """Retrieve pre-cached [lat, lng] center and [[lat, lng], ...] ring for an H3 cell."""
+    geom = _CELL_GEOMETRY_CACHE.get(cell)
+    if geom is None:
+        lat, lng = h3.cell_to_latlng(cell)
+        boundary = h3.cell_to_boundary(cell)
+        center = [round(lat, 5), round(lng, 5)]
+        ring = [[round(a, 5), round(b, 5)] for a, b in boundary]
+        geom = (center, ring)
+        _CELL_GEOMETRY_CACHE[cell] = geom
+    return geom
+
 
 def hexcolor(rgb: Tuple[int, int, int]) -> str:
     return "#%02x%02x%02x" % rgb
@@ -192,18 +207,14 @@ def rollup(base: pd.DataFrame, res: int, min_orders: int, res_max: int = 10) -> 
     g["reliable"] = g["orders"] >= min_orders
     g.index.name = "hex"
 
-    def get_status(row):
-        if not row["reliable"]:
-            return "low_sample"
-        if row["pct_slow"] < 15.0:
-            return "healthy"
-        if row["pct_slow"] < 25.0:
-            return "acceptable"
-        if row["pct_slow"] < 35.0:
-            return "warning"
-        return "critical"
-
-    g["status"] = g.apply(get_status, axis=1)
+    conds = [
+        ~g["reliable"],
+        g["pct_slow"] < 15.0,
+        g["pct_slow"] < 25.0,
+        g["pct_slow"] < 35.0,
+    ]
+    choices = ["low_sample", "healthy", "acceptable", "warning"]
+    g["status"] = np.select(conds, choices, default="critical")
     return g.reset_index()
 
 
@@ -362,13 +373,12 @@ def hexes_to_dict(
         else:
             vol_tier = "medium"
 
-        lat, lng = h3.cell_to_latlng(cell)
-        boundary = h3.cell_to_boundary(cell)
+        center, ring = get_cell_geometry(cell)
 
         out.append({
             "hex": cell,
-            "center": [round(lat, 5), round(lng, 5)],
-            "ring": [[round(a, 5), round(b, 5)] for a, b in boundary],
+            "center": center,
+            "ring": ring,
             "orders": orders,
             "ha30_count": slow,
             "slow": slow,

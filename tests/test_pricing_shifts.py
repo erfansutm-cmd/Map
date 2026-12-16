@@ -227,6 +227,51 @@ class TestPricingShifts(unittest.TestCase):
         self.assertIn("onDayCardClick", js)
         self.assertIn("e.shiftKey", js)
 
+    def test_prewarm_slices_cache_populates_all_shifts(self):
+        """Verify prewarm_slices_cache precomputes all 7 shifts and individual days into ANALYSIS_JSON_CACHE."""
+        ANALYSIS_JSON_CACHE.clear()
+        city = "isfahan"
+        dates = ["2026-11-01", "2026-11-02", "2026-11-03"]
+
+        # Populate DAY_CACHE with sample data
+        df = make_sample_orders_df(city, n_orders=200)
+        df["created_at"] = pd.date_range("2026-11-01 00:00:00", periods=len(df), freq="15min")
+        df["created_date"] = df["created_at"].dt.strftime("%Y-%m-%d")
+
+        for d in dates:
+            sub = df[df["created_date"] == d].copy()
+            DAY_CACHE[(city, "DELIVERED", 2, d)] = sub
+            QUERIED_DATES.add((city, "DELIVERED", 2, d))
+
+        # Query initial all-shifts endpoint
+        res = self.client.get(f"/api/data?city={city}&start_date=2026-11-01&end_date=2026-11-03&shift=all")
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertIn("prewarmed_shifts", data)
+        self.assertIn("shift_1", data["prewarmed_shifts"])
+        self.assertIn("shift_7", data["prewarmed_shifts"])
+
+        # Verify that all 7 shifts are pre-warmed in ANALYSIS_JSON_CACHE
+        for s in ["shift_1", "shift_2", "shift_3", "shift_4", "shift_5", "shift_6", "shift_7"]:
+            cache_key = (
+                city,
+                "DELIVERED",
+                2,
+                30,
+                5,
+                6,
+                10,
+                tuple(dates),
+                s,
+            )
+            self.assertIn(cache_key, ANALYSIS_JSON_CACHE, f"Shift {s} was not pre-warmed in ANALYSIS_JSON_CACHE")
+
+        # Now query shift_1: it must be served straight from cache instantly!
+        res_shift1 = self.client.get(f"/api/data?city={city}&start_date=2026-11-01&end_date=2026-11-03&shift=shift_1")
+        self.assertEqual(res_shift1.status_code, 200)
+        shift1_data = res_shift1.json()
+        self.assertEqual(shift1_data["shift"]["id"], "shift_1")
+
 
 if __name__ == "__main__":
     unittest.main()

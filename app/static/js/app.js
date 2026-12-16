@@ -565,19 +565,31 @@ function setupEventListeners() {
     }
   }
 
-  // Shift selector dropdown listener (Stages shift without auto-refreshing!)
+  // Shift selector dropdown listener (Updates shift instantly if date range is current)
   const shiftSelect = document.getElementById('pricingShiftSelect');
   if (shiftSelect) {
     shiftSelect.addEventListener('change', (e) => {
-      state.stagedShift = e.target.value;
-      const meta = SHIFT_METADATA[e.target.value] || SHIFT_METADATA.all;
+      const selected = e.target.value;
+      state.stagedShift = selected;
+      const meta = SHIFT_METADATA[selected] || SHIFT_METADATA.all;
       const badge = document.getElementById('shiftHoursBadge');
       if (badge) badge.textContent = meta.badge;
 
-      if (state.stagedShift !== state.shift) {
-        setPendingChanges(true);
-      } else if (state.stagedStartDate === state.startDate && state.stagedEndDate === state.endDate) {
+      // Sync with bottom slicer state
+      if (selected === 'all') {
+        shiftSlicerState.selectedShifts = new Set(SHIFT_KEYS);
+      } else {
+        const parts = selected.split(',').map(s => s.trim().toLowerCase());
+        shiftSlicerState.selectedShifts = new Set(parts);
+      }
+      renderShiftSlicerUI();
+
+      // If dates are current, update the view instantly without delay!
+      if (state.stagedStartDate === state.startDate && state.stagedEndDate === state.endDate) {
         setPendingChanges(false);
+        triggerFastSlicerUpdate();
+      } else {
+        setPendingChanges(true);
       }
     });
   }
@@ -1995,9 +2007,99 @@ const clientDataCache = new Map();
 let currentFetchController = null;
 
 function buildClientCacheKey(city, threshold, minOrders, customerId, startDate, endDate, selectedDates, shift = 'all') {
-  const datesPart = (selectedDates && selectedDates.length > 0) ? selectedDates.slice().sort().join(',') : 'ALL';
-  const shiftPart = (shift && shift !== 'all') ? (Array.isArray(shift) ? shift.slice().sort().join(',') : shift.split(',').sort().join(',')) : 'all';
+  let datesPart = 'ALL';
+  const allCount = (state.allDates || []).length;
+  if (selectedDates && selectedDates.length > 0) {
+    if (allCount === 0 || selectedDates.length < allCount) {
+      datesPart = selectedDates.slice().sort().join(',');
+    }
+  }
+  let shiftPart = 'all';
+  if (shift && shift !== 'all') {
+    const list = Array.isArray(shift) ? shift : String(shift).split(',');
+    const norm = list.map(s => String(s).trim().toLowerCase()).filter(s => s && s !== 'all');
+    if (norm.length > 0 && norm.length < 7) {
+      shiftPart = norm.sort().join(',');
+    }
+  }
   return `${city}_${threshold}_${minOrders}_${customerId}_${startDate}_${endDate}_${datesPart}_${shiftPart}`;
+}
+
+// Pre-warm client cache with individual shifts and single days in background for 0ms instant switching
+function preWarmClientCache(data) {
+  if (!data || !data.all_dates || data.all_dates.length === 0) return;
+
+  const targetShifts = [
+    'shift_1', 'shift_2', 'shift_3', 'shift_4', 'shift_5', 'shift_6', 'shift_7',
+    'shift_3,shift_6', 'shift_2,shift_3,shift_4,shift_5', 'shift_1,shift_7'
+  ];
+
+  // Warm all individual shifts and presets in parallel
+  targetShifts.forEach(sId => {
+    const sKey = buildClientCacheKey(
+      state.city,
+      state.threshold,
+      state.minOrders,
+      state.customerId,
+      state.startDate,
+      state.endDate,
+      null,
+      sId
+    );
+    if (!clientDataCache.has(sKey)) {
+      const p = new URLSearchParams({
+        city: state.city,
+        threshold: state.threshold,
+        min_orders: state.minOrders,
+        customer_id: state.customerId,
+        start_date: state.startDate,
+        end_date: state.endDate,
+        shift: sId,
+      });
+      fetch(`/api/data?${p.toString()}`)
+        .then(r => r.ok ? r.json() : null)
+        .then(res => {
+          if (res) {
+            clientDataCache.set(sKey, res);
+          }
+        })
+        .catch(() => {});
+    }
+  });
+
+  // Warm individual dates in parallel
+  (data.all_dates || []).forEach(d => {
+    const dKey = buildClientCacheKey(
+      state.city,
+      state.threshold,
+      state.minOrders,
+      state.customerId,
+      state.startDate,
+      state.endDate,
+      [d],
+      'all'
+    );
+    if (!clientDataCache.has(dKey)) {
+      const p = new URLSearchParams({
+        city: state.city,
+        threshold: state.threshold,
+        min_orders: state.minOrders,
+        customer_id: state.customerId,
+        start_date: state.startDate,
+        end_date: state.endDate,
+        shift: 'all',
+        dates: d,
+      });
+      fetch(`/api/data?${p.toString()}`)
+        .then(r => r.ok ? r.json() : null)
+        .then(res => {
+          if (res) {
+            clientDataCache.set(dKey, res);
+          }
+        })
+        .catch(() => {});
+    }
+  });
 }
 
 // Apply fetched or cached city data to state and UI
@@ -2130,9 +2232,9 @@ async function loadCityData(city, isNewCity = false, forceRefresh = false, isSil
     }
     const data = await res.json();
 
-    // Cache in client memory (keep up to 60 recent combinations)
+    // Cache in client memory (keep up to 256 recent combinations)
     clientDataCache.set(cacheKey, data);
-    if (clientDataCache.size > 60) {
+    if (clientDataCache.size > 256) {
       const oldestKey = clientDataCache.keys().next().value;
       clientDataCache.delete(oldestKey);
     }
@@ -2144,6 +2246,7 @@ async function loadCityData(city, isNewCity = false, forceRefresh = false, isSil
     if (initBanner) initBanner.style.display = 'none';
 
     applyCityData(data, isNewCity);
+    preWarmClientCache(data);
   } catch (err) {
     if (err.name === 'AbortError') return;
     console.error('Error loading city data:', err);
@@ -2976,7 +3079,15 @@ function syncSlicerFromData(data) {
   } else if (data.all_dates && data.all_dates.length > 0) {
     daySlicerState.selectedDays = new Set(data.all_dates);
   }
-  renderDaySlicerCards();
+
+  const container = document.getElementById('slicerDaysRow');
+  const existingCards = container ? container.querySelectorAll('.slicer-day-card') : [];
+  const dailyStats = state.dailyStats || [];
+  if (existingCards.length > 0 && existingCards.length === dailyStats.length) {
+    syncDaySlicerActiveClasses();
+  } else {
+    renderDaySlicerCards();
+  }
   updateSlicerSummaryPills();
 }
 
